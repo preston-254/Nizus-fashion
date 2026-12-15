@@ -13,6 +13,7 @@ from auth_store import (
     send_email,
     send_sms,
     shop_public_url,
+    unsub_token,
     user_by_email,
     valid_email,
 )
@@ -84,6 +85,11 @@ EMAIL = {
         "subject": "We saved your club colours at Nizu's Fashion",
         "title": "Come back for your kit",
         "lead": "Your club is still on the rail at Shop B25. Drop in when you are next in Meru.",
+    },
+    "club-sale": {
+        "subject": "A favourite club is on sale at Nizu's Fashion",
+        "title": "Your club is on sale",
+        "lead": "A deal on a kit you saved, at Shop B25, Tashmara Mall, Meru.",
     },
 }
 
@@ -309,20 +315,40 @@ def _rider_html(payload: dict) -> str:
     """
 
 
-def shop_email_html(kind: str, name: str, extra_html: str = "", hero: str = "", show_arrivals: bool | None = None) -> tuple[str, str]:
+def shop_email_html(
+    kind: str,
+    name: str,
+    extra_html: str = "",
+    hero: str = "",
+    show_arrivals: bool | None = None,
+    unsub_url: str = "",
+    team_note: str = "",
+) -> tuple[str, str]:
     copy = EMAIL[kind]
     first = (name or "there").split(" ")[0]
     shop = shop_public_url()
     if show_arrivals is None:
-        show_arrivals = kind in {"arrivals", "discount", "reminder"}
+        show_arrivals = kind in {"arrivals", "discount", "reminder", "club-sale"}
     hero_url = hero or (BANNER if show_arrivals else "")
+    why = f" because {team_note} is in your favourites" if team_note else ""
+    foot = (
+        f"\nYou're getting this{why}. Unsubscribe: {unsub_url}\n"
+        if unsub_url
+        else ""
+    )
     text = (
         f"Hi {first},\n\n{copy['lead']}\n\n"
-        f"{SHOP_LINE}. {CARE}\n{shop}\n"
+        f"{SHOP_LINE}. {CARE}\n{shop}\n{foot}"
     )
     arrivals = (
         f"<p style='margin:18px 0 8px;font-size:13px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#667085'>New arrivals</p>{_arrivals_table()}"
         if show_arrivals
+        else ""
+    )
+    unsub_html = (
+        f"<p style='margin:18px 0 0;font-size:12px;color:#667085'>You're getting this{ _esc(why) }. "
+        f"<a href='{_esc(unsub_url)}' style='color:#667085'>Unsubscribe from Nizu emails</a>.</p>"
+        if unsub_url
         else ""
     )
     html = f"""
@@ -341,6 +367,7 @@ def shop_email_html(kind: str, name: str, extra_html: str = "", hero: str = "", 
                 <a href="{_esc(shop)}" style="display:inline-block;background:#111;color:#fff;padding:12px 18px;border-radius:999px;text-decoration:none;font-weight:700">Shop kits</a>
               </p>
               <p style="margin:18px 0 0;font-size:13px;color:#667085">{_esc(SHOP_LINE)} · {_esc(CARE)}</p>
+              {unsub_html}
             </td></tr>
           </table>
         </td></tr>
@@ -473,7 +500,8 @@ def broadcast(kind: str) -> dict:
                 sms_n += 1
         if email and valid_email(email) and email not in seen_mail:
             seen_mail.add(email)
-            text, html = shop_email_html(kind, person.get("name") or "", show_arrivals=True)
+            unsub = f"{shop_public_url()}/unsubscribe?t={unsub_token(email)}"
+            text, html = shop_email_html(kind, person.get("name") or "", show_arrivals=True, unsub_url=unsub)
             if send_email(email, EMAIL[kind]["subject"], text, html):
                 mail_n += 1
     return {"ok": True, "kind": kind, "sms": sms_n, "email": mail_n, "audience": len(audience)}

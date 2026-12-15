@@ -8,6 +8,7 @@ import os
 import re
 import secrets
 import smtplib
+import socket
 import sqlite3
 import ssl
 import threading
@@ -148,6 +149,55 @@ def pretty_kenya(phone: str) -> str:
     return "0" + digits[3:]
 
 
+def parse_favs(raw) -> list[str]:
+    if isinstance(raw, list):
+        data = raw
+    else:
+        try:
+            data = json.loads(raw or "[]")
+        except (TypeError, json.JSONDecodeError):
+            return []
+    if not isinstance(data, list):
+        return []
+    return [str(item)[:40] for item in data if str(item).strip()][:40]
+
+
+def unsub_token(email: str) -> str:
+    secret = env("UNSUB_SECRET") or env("SMTP_PASSWORD") or env("AT_API_KEY") or "nizu-unsub"
+    return hmac.new(secret.encode("utf-8"), f"unsub:{(email or '').strip().lower()}".encode("utf-8"), hashlib.sha256).hexdigest()[:32]
+
+
+def user_by_unsub_token(token: str):
+    token = (token or "").strip()
+    if len(token) < 16:
+        return None
+    for row in fetchall("SELECT * FROM users"):
+        email = str(row.get("email") or "").strip().lower()
+        digest = unsub_token(email)
+        if email and len(digest) == len(token) and hmac.compare_digest(digest, token):
+            return row
+    return None
+
+
+def unsubscribe_email(email: str) -> bool:
+    email = (email or "").strip().lower()
+    if not valid_email(email):
+        return False
+    execute("UPDATE users SET marketing_opt_in = 0 WHERE email = ?", (email,))
+    execute("UPDATE shoppers SET opted_in = 0 WHERE email = ?", (email,))
+    return True
+
+
+def set_favorites(user_id: int, ids) -> list[str]:
+    clean = parse_favs(ids if isinstance(ids, list) else json.dumps(ids or []))
+    execute("UPDATE users SET favorites = ? WHERE id = ?", (json.dumps(clean), int(user_id)))
+    return clean
+
+
+def set_marketing(user_id: int, on: bool) -> None:
+    execute("UPDATE users SET marketing_opt_in = ? WHERE id = ?", (1 if on else 0, int(user_id)))
+
+
 def public_user(row) -> dict:
     data = _row(row)
     return {
@@ -159,6 +209,8 @@ def public_user(row) -> dict:
         "google": bool(data.get("google_id")),
         "password": bool(data.get("password_hash")),
         "needsPhone": bool(data.get("google_id")) and not kenya_msisdn(data.get("phone") or ""),
+        "favorites": parse_favs(data.get("favorites")),
+        "marketing": bool(int(data.get("marketing_opt_in") or 0)),
     }
 
 
@@ -413,6 +465,8 @@ def _migrate_sqlite() -> None:
             conn.execute("ALTER TABLE users ADD COLUMN google_id TEXT")
         if "marketing_opt_in" not in cols:
             conn.execute("ALTER TABLE users ADD COLUMN marketing_opt_in INTEGER NOT NULL DEFAULT 0")
+        if "favorites" not in cols:
+            conn.execute("ALTER TABLE users ADD COLUMN favorites TEXT DEFAULT '[]'")
         conn.executescript(
             """
             CREATE TABLE IF NOT EXISTS password_resets (
@@ -449,6 +503,7 @@ def _try_sql(sql: str) -> None:
 def _migrate_columns() -> None:
     _try_sql("ALTER TABLE users ADD COLUMN google_id TEXT")
     _try_sql("ALTER TABLE users ADD COLUMN marketing_opt_in INTEGER NOT NULL DEFAULT 0")
+    _try_sql("ALTER TABLE users ADD COLUMN favorites TEXT DEFAULT '[]'")
     _try_sql(
         """
         CREATE TABLE IF NOT EXISTS shoppers (
@@ -545,7 +600,7 @@ def user_from_id(user_id: int):
     return fetchone("SELECT * FROM users WHERE id = ?", (int(user_id),))
 
 
-def update_profile(user_id: int, name: str, phone: str):
+def update_profile(user_id: int, name: str, phone: str, marketing=None):
     name = (name or "").strip()[:80]
     if not name:
         return None, "Add your name."
@@ -559,17 +614,20 @@ def update_profile(user_id: int, name: str, phone: str):
         "UPDATE users SET name = ?, phone = ? WHERE id = ? RETURNING *",
         (name, pretty_kenya(msisdn) if msisdn else "", int(user_id)),
     )
+    if marketing is not None:
+        set_marketing(int(user_id), bool(marketing))
+        row = user_from_id(int(user_id))
     return row or user_from_id(int(user_id)), None
 
 
 def create_user(name: str, email: str, phone: str, password: str, role: str = "customer"):
     row = execute(
         """
-        INSERT INTO users (email, name, phone, password_hash, role, created_at)
-        VALUES (?, ?, ?, ?, ?, ?)
+        INSERT INTO users (email, name, phone, password_hash, role, marketing_opt_in, created_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?)
         RETURNING *
         """,
-        (email, name, phone, hash_password(password), role, iso()),
+        (email, name, phone, hash_password(password), role, 1 if role == "customer" else 0, iso()),
     )
     return row
 
@@ -643,7 +701,25 @@ def list_users() -> list[dict]:
 
 
 def shop_public_url() -> str:
-    return env("SHOP_PUBLIC_URL", "http://127.0.0.1:5500").rstrip("/")
+    marker = ROOT / "data" / "public_url.txt"
+    try:
+        text = marker.read_text(encoding="utf-8").strip().rstrip("/")
+        if text.startswith("http"):
+            return text
+    except OSError:
+        pass
+    raw = env("SHOP_PUBLIC_URL", "").rstrip("/")
+    if raw and "127.0.0.1" not in raw and "localhost" not in raw:
+        return raw
+    try:
+        port = env("SHOP_PORT") or "5500"
+        for info in socket.getaddrinfo(socket.gethostname(), None, socket.AF_INET):
+            ip = info[4][0]
+            if ip and not ip.startswith("127."):
+                return f"http://{ip}:{port}"
+    except OSError:
+        pass
+    return raw or "http://127.0.0.1:5500"
 
 
 def smtp_ready() -> bool:
@@ -1014,8 +1090,8 @@ def upsert_google_user(profile: dict):
         return user_from_id(int(by_email["id"]))
     return execute(
         """
-        INSERT INTO users (email, name, phone, password_hash, google_id, role, created_at)
-        VALUES (?, ?, '', '', ?, 'customer', ?)
+        INSERT INTO users (email, name, phone, password_hash, google_id, role, marketing_opt_in, created_at)
+        VALUES (?, ?, '', '', ?, 'customer', 1, ?)
         RETURNING *
         """,
         (email, name, sub, iso()),

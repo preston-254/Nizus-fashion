@@ -474,6 +474,7 @@ const state = {
   design: defaultDesign(),
   cart: migrateCart(loadJson("nizu-bag", [])),
   favs: loadJson("nizu-favs", []),
+  discounts: {},
   alerts: loadJson("nizu-alerts", {}),
   gift: loadJson("nizu-gift", { wrap: false, to: "", note: "" }),
   wallet: loadJson("nizu-wallet", []),
@@ -523,7 +524,15 @@ const state = {
 let svgCount = 0;
 let toastTimer = 0;
 const saveBag = () => localStorage.setItem("nizu-bag", JSON.stringify(state.cart));
-const saveFavs = () => localStorage.setItem("nizu-favs", JSON.stringify(state.favs));
+function saveFavs(optIn) {
+  localStorage.setItem("nizu-favs", JSON.stringify(state.favs));
+  if (state.account && authToken()) {
+    payFetch("/api/auth/favorites", {
+      method: "POST",
+      body: { favorites: state.favs, optIn: Boolean(optIn) },
+    }).catch(() => {});
+  }
+}
 const saveAlerts = () => localStorage.setItem("nizu-alerts", JSON.stringify(state.alerts));
 const saveGift = () => localStorage.setItem("nizu-gift", JSON.stringify(state.gift));
 const saveWallet = () => localStorage.setItem("nizu-wallet", JSON.stringify(state.wallet));
@@ -557,8 +566,13 @@ function applyUser(user) {
     role: user.role || "customer",
     google: Boolean(user.google),
     needsPhone: Boolean(user.needsPhone) || (Boolean(user.google) && !kenyaPhone(user.phone || "")),
+    marketing: user.marketing !== false,
+    favorites: Array.isArray(user.favorites) ? user.favorites : [],
   };
   saveAccount();
+  const extra = state.account.favorites.filter((id) => CLUB_LEAGUE[id]);
+  state.favs = [...new Set([...extra, ...(state.favs || [])])];
+  saveFavs(false);
   return state.account;
 }
 const saveOrders = () => {
@@ -900,7 +914,43 @@ function applySeasonPrices() {
     if (!isJerseyKind(product)) return;
     if (isOldKit(product)) product.price = OLD_KIT_PRICE;
     else product.price = product.price || BASE_PRICE;
+    product.listPrice = product.price;
+    product.dealPercent = 0;
   });
+}
+function applyDiscounts() {
+  applySeasonPrices();
+  const deals = state.discounts || {};
+  PRODUCTS.forEach((product) => {
+    const deal = deals[clubKey(product)] || deals[product.id];
+    if (!deal || !deal.percent) return;
+    const was = Number(deal.was) || product.listPrice || product.price;
+    product.listPrice = was;
+    product.dealPercent = Number(deal.percent) || 0;
+    product.price = Number(deal.price) || Math.round(was * (100 - product.dealPercent) / 100);
+  });
+}
+async function loadDiscounts() {
+  try {
+    await fetchPayConfig();
+    const data = await payFetch("/api/discounts");
+    if (data?.ok && data.discounts && typeof data.discounts === "object") {
+      state.discounts = data.discounts;
+      applyDiscounts();
+      if (document.body.dataset.app === "shop") {
+        state.cart.forEach((item) => {
+          const product = findProduct(item.productId);
+          if (product) item.kitPrice = product.price;
+          repriceLine(item);
+        });
+        saveBag();
+        if (state.view === "shop") renderShop();
+        if (state.view === "browse") renderBrowse();
+        if (state.view === "home") renderHome();
+        paintBagCount();
+      }
+    }
+  } catch { /* shop still uses season prices */ }
 }
 function canPrint(product) {
   if (product?.group === "retro") return RETRO_PRINTABLE.has(product.retroCut);
@@ -2063,12 +2113,14 @@ function productCard(product, extras = {}) {
     <div class="card-visual" data-open="${product.id}">
       ${product.verifiedOnly ? shotFor(product, cardSeason(product), selected.id) : productShot(product)}
       ${gift || product.verifiedOnly ? "" : sponsorOverlay(product, selected)}
-      ${product.tag && product.tag !== product.season && product.tag !== "Last season" ? `<span class="pill">${product.tag}</span>` : ""}
+      ${product.dealPercent ? `<span class="pill deal">${product.dealPercent}% off</span>` : product.tag && product.tag !== product.season && product.tag !== "Last season" ? `<span class="pill">${product.tag}</span>` : ""}
       ${canFollow(product) ? favButton(clubKey(product), product.team) : ""}
     </div>
     <div class="card-meta">
       <h3>${gift ? `Gift card · ${money(product.price)}` : product.name}</h3>
-      <p class="price">${gift ? "Spend on any kit" : isOldKit(product)
+      <p class="price">${gift ? "Spend on any kit" : product.dealPercent
+        ? `${money(product.price)} · ${product.season || ""}<span class="was">was ${money(product.listPrice || BASE_PRICE)}</span>`
+        : isOldKit(product)
         ? `${money(product.price)} · ${product.season}<span class="was">was ${money(BASE_PRICE)}</span>`
         : `${money(product.price)}${product.season && product.season !== "open" ? ` · ${product.verifiedOnly ? cardSeason(product) : product.season}` : ""}`}</p>
       ${product.verifiedOnly ? `<p class="fine">${photoRecord(product, cardSeason(product), selected.id, "front") ? "Front photo on file" : "No verified photo"} · ${photoRecord(product, cardSeason(product), selected.id, "back") ? "back on file" : "no back photo"} · ${sizesFor("adult").join(" ")}</p>${seasonsFor(product).length > 1 ? `<select data-card-season aria-label="Season for ${product.name}">${seasonsFor(product).map((season) => `<option value="${season}" ${season === cardSeason(product) ? "selected" : ""}>${season}</option>`).join("")}</select>` : ""}` : ""}
@@ -3619,8 +3671,12 @@ function toggleFav(clubId) {
   if (!clubId || !CLUB_LEAGUE[clubId]) return;
   const adding = !isFav(clubId);
   state.favs = adding ? [...state.favs, clubId] : state.favs.filter((id) => id !== clubId);
-  saveFavs();
-  toast(adding ? `${clubMeta(clubId)?.team || "Club"} saved to favourites` : "Removed from favourites");
+  saveFavs(adding);
+  toast(adding
+    ? (state.account
+      ? `${clubMeta(clubId)?.team || "Club"} saved — we'll email you if this club goes on sale`
+      : `${clubMeta(clubId)?.team || "Club"} saved to favourites. Sign in so we can email you deals.`)
+    : "Removed from favourites");
   if (adding && !state.alerts[clubId]) openAlerts(clubId);
   renderFavourites();
   if (state.view === "browse") renderBrowse();
@@ -4042,7 +4098,10 @@ async function saveProfile() {
   }
   try {
     await fetchPayConfig();
-    const data = await payFetch("/api/auth/profile", { method: "POST", body: { name, phone: local } });
+    const data = await payFetch("/api/auth/profile", {
+      method: "POST",
+      body: { name, phone: local, marketing: Boolean($("#profile-marketing")?.checked) },
+    });
     if (!data?.ok || !data.user) {
       const msg = data?.error || "Could not save profile.";
       if (note) note.textContent = msg;
@@ -4208,6 +4267,8 @@ function renderAccount() {
         ? "Google accounts need a Kenyan 07 or 01 number for order SMS and password help."
         : "Safaricom or Airtel, like 0711 392 840.";
     }
+    const mail = $("#profile-marketing");
+    if (mail) mail.checked = state.account.marketing !== false;
   }
   paintAccount();
   renderWallet();
@@ -6361,7 +6422,9 @@ function bind() {
     saveAlerts();
     if (!isFav(clubId)) {
       state.favs = [...state.favs, clubId];
-      saveFavs();
+      saveFavs(true);
+    } else {
+      saveFavs(true);
     }
     closeAlerts();
     renderFavourites();
@@ -6471,7 +6534,7 @@ function loadChelseaFont() {
 
 applyVerifiedPolicy();
 attachLivePhotos();
-applySeasonPrices();
+applyDiscounts();
 seedClubLogos();
 if (document.body.dataset.app === "shop") {
   state.cart.forEach((item) => {
@@ -6494,7 +6557,10 @@ if (document.body.dataset.app === "shop") {
     renderSeeds();
     startBanners();
   });
-  fetchPayConfig().then(() => restoreSession());
+  fetchPayConfig().then(() => {
+    restoreSession();
+    loadDiscounts();
+  });
 }
 
 function watchShopOrders() {

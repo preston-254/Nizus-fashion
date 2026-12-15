@@ -10,8 +10,8 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&amp;family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="../styles.css?v=89">
-  <link rel="stylesheet" href="../staff/desk.css?v=17">
+  <link rel="stylesheet" href="../styles.css?v=107">
+  <link rel="stylesheet" href="../staff/desk.css?v=18">
 </head>
 <body data-desk="admin">
   <div id="gate" class="gate"></div>
@@ -39,6 +39,10 @@
         <button type="button" data-go="users">
           <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3.2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M5.5 19.2c1.2-2.6 3.5-3.8 6.5-3.8s5.3 1.2 6.5 3.8" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
           Customers
+        </button>
+        <button type="button" data-go="discounts">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 8h14l-1.5 10h-11z" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M9 8V6a3 3 0 0 1 6 0v2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M8 13h3M13 16h3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+          Discounts
         </button>
         <p class="nav-label">Dispatch</p>
         <button type="button" data-go="orders">
@@ -78,6 +82,9 @@
         </section>
         <section data-panel="users" hidden>
           <div id="users-root"></div>
+        </section>
+        <section data-panel="discounts" hidden>
+          <div id="discounts-root"></div>
         </section>
         <section data-panel="products" hidden>
           <div class="toolbar">
@@ -200,7 +207,7 @@
   <iframe id="print-frame" class="print-frame" title="Print"></iframe>
   <div id="toast" class="toast" hidden role="status"></div>
   <script src="../kits.js?v=59"></script>
-  <script src="../app.js?v=129"></script>
-  <script src="../staff/desk.js?v=23"></script>
+  <script src="../app.js?v=130"></script>
+  <script src="../staff/desk.js?v=24"></script>
 </body>
 </html>

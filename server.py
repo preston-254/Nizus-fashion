@@ -5,6 +5,7 @@ from __future__ import annotations
 import base64
 import json
 import os
+import socket
 import ssl
 import threading
 import time
@@ -31,16 +32,21 @@ from auth_store import (
     request_password_reset,
     reset_password,
     session_cookie,
+    set_favorites,
+    set_marketing,
     storage_label,
+    unsubscribe_email,
     update_profile,
     upsert_google_user,
     user_by_email,
+    user_by_unsub_token,
     user_from_token,
     valid_email,
     verify_google_token,
     verify_password,
 )
 from notify import broadcast, notify_dispatch, notify_paid_order
+from offers import load_discounts, upsert_discount
 
 ROOT = Path(__file__).resolve().parent
 os.chdir(ROOT)
@@ -286,6 +292,15 @@ class ShopHandler(SimpleHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(raw)
 
+    def _html(self, body: str, status: int = 200) -> None:
+        raw = body.encode("utf-8")
+        self.send_response(status)
+        self.send_header("Content-Type", "text/html; charset=utf-8")
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("Content-Length", str(len(raw)))
+        self.end_headers()
+        self.wfile.write(raw)
+
     def _token(self) -> str:
         auth = self.headers.get("Authorization") or ""
         if auth.lower().startswith("bearer "):
@@ -370,11 +385,55 @@ class ShopHandler(SimpleHTTPRequestHandler):
             return self._json({"ok": False, "error": "Sign in required."}, 401)
         return self._json({"ok": True, "user": public_user(row)})
 
+    def _auth_favorites(self, body: dict) -> None:
+        row = user_from_token(self._token())
+        if not row:
+            return self._json({"ok": False, "error": "Sign in required."}, 401)
+        favs = set_favorites(int(row["id"]), body.get("favorites") or body.get("ids") or [])
+        if body.get("optIn") or body.get("marketing") is True:
+            set_marketing(int(row["id"]), True)
+        row = user_from_token(self._token()) or row
+        return self._json({"ok": True, "favorites": favs, "user": public_user(row)})
+
+    def _unsubscribe_page(self) -> None:
+        query = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
+        token = (query.get("t") or query.get("token") or [""])[0]
+        row = user_by_unsub_token(token)
+        ok = False
+        email = ""
+        if row:
+            email = str(row.get("email") or "")
+            ok = unsubscribe_email(email)
+        message = (
+            "You've been unsubscribed from Nizu's Fashion emails. You will still get order and dispatch messages."
+            if ok
+            else "That unsubscribe link is not valid. Sign in and save your profile, or email care@nizusfashion.co.ke."
+        )
+        return self._html(
+            f"""<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+            <title>Unsubscribe · Nizu's Fashion</title>
+            <style>body{{font-family:Inter,Arial,sans-serif;max-width:520px;margin:48px auto;padding:0 16px;color:#111}}
+            a{{color:#111}}</style></head><body>
+            <p style="letter-spacing:.12em;text-transform:uppercase;font-weight:800">Nizu's Fashion</p>
+            <h1>Email preferences</h1>
+            <p>{message}</p>
+            <p><a href="/">Back to the shop</a></p>
+            </body></html>"""
+        )
+
     def _auth_profile(self, body: dict) -> None:
         row = user_from_token(self._token())
         if not row:
             return self._json({"ok": False, "error": "Sign in required."}, 401)
-        updated, error = update_profile(int(row["id"]), str(body.get("name") or ""), str(body.get("phone") or ""))
+        marketing = body.get("marketing")
+        if marketing is None:
+            marketing = body.get("marketingOptIn")
+        updated, error = update_profile(
+            int(row["id"]),
+            str(body.get("name") or ""),
+            str(body.get("phone") or ""),
+            None if marketing is None else bool(marketing),
+        )
         if error:
             return self._json({"ok": False, "error": error}, 400)
         return self._json({"ok": True, "user": public_user(updated)})
@@ -408,6 +467,12 @@ class ShopHandler(SimpleHTTPRequestHandler):
             return
         return self._json({"ok": True, "file": storage_label(), "users": list_users()})
 
+    def _admin_discount(self, body: dict) -> None:
+        if not self._require_admin():
+            return
+        result = upsert_discount(body or {})
+        return self._json(result, 200 if result.get("ok") else 400)
+
     def _auth_logout(self) -> None:
         drop_session(self._token())
         return self._json({"ok": True}, extra={"Set-Cookie": session_cookie("", clear=True)})
@@ -431,6 +496,10 @@ class ShopHandler(SimpleHTTPRequestHandler):
             return self._auth_me()
         if path == "/api/admin/users":
             return self._admin_users()
+        if path == "/api/discounts":
+            return self._json({"ok": True, "discounts": load_discounts()})
+        if path == "/unsubscribe":
+            return self._unsubscribe_page()
         if path.startswith("/api/"):
             return self._json({"error": "Not found"}, 404)
         return super().do_GET()
@@ -457,6 +526,10 @@ class ShopHandler(SimpleHTTPRequestHandler):
             return self._auth_logout()
         if path == "/api/auth/profile":
             return self._auth_profile(body)
+        if path == "/api/auth/favorites":
+            return self._auth_favorites(body)
+        if path == "/api/admin/discounts":
+            return self._admin_discount(body)
         if path == "/api/notify/order":
             return self._notify_order(body)
         if path == "/api/notify/dispatch":
@@ -481,9 +554,25 @@ class ShopHandler(SimpleHTTPRequestHandler):
         return self._json({"error": "Not found"}, 404)
 
 
+def lan_urls(port: int) -> list[str]:
+    urls = [f"http://127.0.0.1:{port}/"]
+    seen = {"127.0.0.1"}
+    try:
+        for info in socket.getaddrinfo(socket.gethostname(), None, socket.AF_INET):
+            ip = info[4][0]
+            if ip in seen or ip.startswith("127."):
+                continue
+            seen.add(ip)
+            urls.append(f"http://{ip}:{port}/")
+    except OSError:
+        pass
+    return urls
+
+
 def serve(port: int, handler: type[SimpleHTTPRequestHandler], label: str) -> ThreadingHTTPServer:
-    httpd = ThreadingHTTPServer(("127.0.0.1", port), handler)
-    print(f"{label} http://127.0.0.1:{port}/", flush=True)
+    host = env("SHOP_HOST") or "0.0.0.0"
+    httpd = ThreadingHTTPServer((host, port), handler)
+    print(f"{label} " + " · ".join(lan_urls(port)), flush=True)
     httpd.serve_forever()
     return httpd
 

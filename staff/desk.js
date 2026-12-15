@@ -8,8 +8,8 @@ const DESK_STATUSES = [
   { id: "delivered", label: "Delivered" },
 ];
 const LIVE_STATUSES = new Set(["new", "preparing"]);
-const ADMIN_PANELS = new Set(["scan", "products", "sales", "users"]);
-const PANEL_TITLES = { scan: "Checkout", products: "Products", sales: "Sales", users: "Customer database", orders: "Orders", archives: "Archives", upload: "Jerseys" };
+const ADMIN_PANELS = new Set(["scan", "products", "sales", "users", "discounts"]);
+const PANEL_TITLES = { scan: "Checkout", products: "Products", sales: "Sales", users: "Customer database", discounts: "Discounts", orders: "Orders", archives: "Archives", upload: "Jerseys" };
 const SALES_KEY = "nizu-sales";
 const TILL_KEY = "nizu-till";
 const EAN_L = ["0001101", "0011001", "0010011", "0111101", "0100011", "0110001", "0101111", "0111011", "0110111", "0001011"];
@@ -1428,6 +1428,7 @@ function showPanel(panel) {
     renderKitList();
   }
   if (panel === "users") renderUsers();
+  if (panel === "discounts") void renderDiscounts();
 }
 
 async function sendShopBlast(kind) {
@@ -1467,7 +1468,7 @@ async function renderUsers() {
       </div>
       <div class="blast-card">
         <p><strong>Shopper messages</strong></p>
-        <p class="fine">Paid orders get a thank-you SMS and email. These buttons text and email people who have already shopped — new arrivals, a deal, or a come-back reminder. Emails include a kit banner and new-arrival photos.</p>
+        <p class="fine">Paid orders get a thank-you SMS and email. Club sale emails live under Discounts — they only go to signed-in shoppers who hearted that team. These buttons text and email people who have already shopped. Every marketing email has an unsubscribe link.</p>
         <div class="blast-actions">
           <button type="button" class="btn" data-blast="arrivals">New arrivals</button>
           <button type="button" class="btn ghost" data-blast="discount">This week’s deal</button>
@@ -1496,6 +1497,95 @@ async function renderUsers() {
     });
   } catch (err) {
     host.innerHTML = `<p class="empty">Cannot reach the shop server. Run python server.py.</p>`;
+  }
+}
+function dealClubs() {
+  const seen = new Set();
+  return PRODUCTS.filter((product) => {
+    if (!CLUB_LEAGUE[product.id]) return false;
+    if (product.kind === "gift") return false;
+    if (seen.has(product.id)) return false;
+    seen.add(product.id);
+    return true;
+  });
+}
+function seasonWas(product) {
+  if (!product) return BASE_PRICE;
+  if (typeof isOldKit === "function" && isOldKit(product)) return OLD_KIT_PRICE;
+  return product.listPrice || product.price || BASE_PRICE;
+}
+async function renderDiscounts() {
+  const host = $("#discounts-root");
+  if (!host) return;
+  host.innerHTML = `<p class="fine">Loading discounts…</p>`;
+  try {
+    await fetchPayConfig();
+    const data = await payFetch("/api/discounts");
+    const deals = data?.discounts || {};
+    const clubs = dealClubs();
+    host.innerHTML = `
+      <div class="db-banner">
+        <p><strong>Club discounts</strong></p>
+        <p class="fine">Set a percent off a club. Tick <em>Email favourites</em> to message signed-in shoppers who hearted that team and stayed subscribed. Each mail has an unsubscribe link. Guests who only heart on this phone cannot be emailed.</p>
+      </div>
+      <p class="fine" id="deal-note"></p>
+      <div class="deal-list">
+        ${clubs.map((product) => {
+          const deal = deals[product.id] || {};
+          const was = Number(deal.was) || seasonWas(product);
+          const pct = Number(deal.percent) || 0;
+          const now = pct ? Math.round(was * (100 - pct) / 100) : was;
+          const src = skuImage(product, product.colors?.[0]?.id) || assetUrl(product.image || "");
+          return `<article class="deal-row" data-deal="${escapeXml(product.id)}">
+            ${src ? `<img src="${escapeXml(src)}" alt="">` : `<span class="deal-ph">${escapeXml((product.crest || product.team || "?").slice(0, 3))}</span>`}
+            <div>
+              <strong>${escapeXml(product.team)}</strong>
+              <p class="fine">${pct ? `${pct}% off · now ${money(now)}` : `Shop price ${money(was)}`}</p>
+            </div>
+            <label>Off %<input data-deal-pct type="number" min="0" max="80" step="1" value="${pct}"></label>
+            <label class="check"><input data-deal-mail type="checkbox"> Email favourites</label>
+            <button type="button" class="btn" data-deal-save="${escapeXml(product.id)}">Save</button>
+          </article>`;
+        }).join("")}
+      </div>`;
+  } catch {
+    host.innerHTML = `<p class="empty">Cannot reach the shop server. Run python server.py.</p>`;
+  }
+}
+async function saveDiscount(clubId) {
+  const row = document.querySelector(`[data-deal="${CSS.escape(clubId)}"]`);
+  const product = findProduct(clubId);
+  const note = $("#deal-note");
+  if (!row || !product) return;
+  const percent = Number(row.querySelector("[data-deal-pct]")?.value || 0);
+  const email = Boolean(row.querySelector("[data-deal-mail]")?.checked);
+  if (note) note.textContent = email ? "Saving and sending emails…" : "Saving…";
+  try {
+    await fetchPayConfig();
+    const data = await payFetch("/api/admin/discounts", {
+      method: "POST",
+      timeout: 60000,
+      body: {
+        productId: clubId,
+        team: product.team,
+        percent,
+        was: seasonWas(product),
+        image: product.image || "",
+        email,
+      },
+    });
+    const msg = data?.ok
+      ? (email
+        ? `Saved. Emailed ${data.emailed || 0} ${product.team} fan${(data.emailed || 0) === 1 ? "" : "s"}.${data.error ? ` ${data.error}` : ""}`
+        : (data.removed ? `${product.team} is back to full price.` : `Saved ${percent}% off ${product.team}.`))
+      : (data?.error || "Could not save.");
+    if (note) note.textContent = msg;
+    toast(msg);
+    void renderDiscounts();
+  } catch {
+    const msg = "Cannot reach the shop server. Run python server.py.";
+    if (note) note.textContent = msg;
+    toast(msg);
   }
 }
 function goPanel(panel) {
@@ -1629,6 +1719,11 @@ function bindDesk() {
     const blast = target.closest("[data-blast]");
     if (blast) {
       void sendShopBlast(blast.dataset.blast);
+      return;
+    }
+    const dealSave = target.closest("[data-deal-save]");
+    if (dealSave) {
+      void saveDiscount(dealSave.dataset.dealSave);
       return;
     }
     if (target.closest("#nav-toggle")) {
