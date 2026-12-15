@@ -86,6 +86,33 @@ img { max-width: 100%; display: block; }
 }
 .pin-pad button:active { background: #eceff3; }
 .err { min-height: 1.2em; margin: 0; color: var(--done); font-size: 13px; }
+.login .hint { margin: 0; color: var(--muted); font-size: 12px; line-height: 1.45; }
+.users-table {
+  gap: 0;
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  overflow: auto;
+  margin-top: 12px;
+}
+.users-table .row {
+  display: grid;
+  grid-template-columns: 1.2fr 1.8fr .9fr .7fr 1.1fr;
+  gap: 8px;
+  padding: 12px 14px;
+  border-top: 1px solid var(--line);
+  font-size: 13px;
+  align-items: center;
+}
+.users-table .row.head {
+  border-top: 0;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: .06em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.users-table .row:not(.head):nth-child(even) { background: #f7f8fa; }
 
 .btn {
   height: 44px;

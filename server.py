@@ -97,7 +97,14 @@ def public_user(row: sqlite3.Row) -> dict:
 
 def seed_user(conn: sqlite3.Connection, email: str, name: str, password: str, role: str, phone: str = "") -> None:
     email = email.strip().lower()
-    if not email or conn.execute("SELECT id FROM users WHERE email = ?", (email,)).fetchone():
+    if not email:
+        return
+    existing = conn.execute("SELECT id FROM users WHERE email = ?", (email,)).fetchone()
+    if existing:
+        conn.execute(
+            "UPDATE users SET name = ?, password_hash = ?, role = ? WHERE email = ?",
+            (name.strip() or email, hash_password(password), role, email),
+        )
         return
     conn.execute(
         "INSERT INTO users (email, name, phone, password_hash, role, created_at) VALUES (?, ?, ?, ?, ?, ?)",
@@ -508,6 +515,40 @@ class ShopHandler(SimpleHTTPRequestHandler):
             return self._json({"ok": False, "error": "Sign in required."}, 401)
         return self._json({"ok": True, "user": public_user(row)})
 
+    def _require_admin(self):
+        row = user_from_token(self._token())
+        if not row:
+            self._json({"ok": False, "error": "Sign in required."}, 401)
+            return None
+        if row["role"] != "admin":
+            self._json({"ok": False, "error": "Admin accounts only."}, 403)
+            return None
+        return row
+
+    def _admin_users(self) -> None:
+        if not self._require_admin():
+            return
+        with DB_LOCK:
+            conn = db_conn()
+            try:
+                rows = conn.execute(
+                    "SELECT id, name, email, phone, role, created_at FROM users ORDER BY id"
+                ).fetchall()
+            finally:
+                conn.close()
+        users = [
+            {
+                "id": int(row["id"]),
+                "name": row["name"],
+                "email": row["email"],
+                "phone": row["phone"] or "",
+                "role": row["role"],
+                "created_at": row["created_at"],
+            }
+            for row in rows
+        ]
+        return self._json({"ok": True, "file": str(DB_PATH), "users": users})
+
     def _auth_logout(self) -> None:
         drop_session(self._token())
         return self._json({"ok": True}, extra={"Set-Cookie": session_cookie("", clear=True)})
@@ -529,6 +570,8 @@ class ShopHandler(SimpleHTTPRequestHandler):
             return self._json(pay_status(ref))
         if path == "/api/auth/me":
             return self._auth_me()
+        if path == "/api/admin/users":
+            return self._admin_users()
         if path.startswith("/api/"):
             return self._json({"error": "Not found"}, 404)
         return super().do_GET()

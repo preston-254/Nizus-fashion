@@ -8,8 +8,8 @@ const DESK_STATUSES = [
   { id: "delivered", label: "Delivered" },
 ];
 const LIVE_STATUSES = new Set(["new", "preparing"]);
-const ADMIN_PANELS = new Set(["scan", "products", "sales"]);
-const PANEL_TITLES = { scan: "Checkout", products: "Products", sales: "Sales", orders: "Orders", archives: "Archives", upload: "Jerseys" };
+const ADMIN_PANELS = new Set(["scan", "products", "sales", "users"]);
+const PANEL_TITLES = { scan: "Checkout", products: "Products", sales: "Sales", users: "Users", orders: "Orders", archives: "Archives", upload: "Jerseys" };
 const SALES_KEY = "nizu-sales";
 const TILL_KEY = "nizu-till";
 const EAN_L = ["0001101", "0011001", "0010011", "0111101", "0100011", "0110001", "0101111", "0111011", "0110111", "0001011"];
@@ -298,12 +298,16 @@ function signOutStaff() {
 
 function gateHtml() {
   const label = SITE === "admin" ? "Admin" : "Dispatch";
+  const hint = SITE === "admin"
+    ? "Email <strong>admin@nizusfashion.co.ke</strong> · password <strong>Admin123!</strong>"
+    : "Email <strong>desk@nizusfashion.co.ke</strong> · password <strong>Desk123!</strong>";
   return `<form class="login" data-login autocomplete="off">
     <h1>NIZU</h1>
     <p class="site">${label}</p>
-    <label>Email<input name="email" type="email" autocomplete="username" required></label>
+    <label>Email<input name="email" type="email" value="${SITE === "admin" ? "admin@nizusfashion.co.ke" : "desk@nizusfashion.co.ke"}" autocomplete="username" required></label>
     <label>Password<input name="password" type="password" autocomplete="current-password" required></label>
     <button type="submit" class="btn">Sign in</button>
+    <p class="hint">${hint}</p>
     <p class="err" data-err></p>
   </form>`;
 }
@@ -1403,6 +1407,36 @@ function showPanel(panel) {
   if (panel === "upload") {
     fillKitSelects();
     renderKitList();
+  }
+  if (panel === "users") renderUsers();
+}
+
+async function renderUsers() {
+  const host = $("#users-root");
+  if (!host) return;
+  host.innerHTML = `<p class="fine">Loading accounts…</p>`;
+  try {
+    await fetchPayConfig();
+    const data = await payFetch("/api/admin/users");
+    if (!data?.ok) {
+      host.innerHTML = `<p class="empty">${data?.error || "Could not load users."}</p>`;
+      return;
+    }
+    const rows = data.users || [];
+    host.innerHTML = `
+      <p class="fine">Stored in <code>${escapeXml(data.file || "data/nizu.db")}</code> · ${rows.length} account${rows.length === 1 ? "" : "s"}. Passwords are hashed and never shown.</p>
+      <div class="table users-table">
+        <div class="row head"><span>Name</span><span>Email</span><span>Phone</span><span>Role</span><span>Joined</span></div>
+        ${rows.map((user) => `<div class="row">
+          <span>${escapeXml(user.name)}</span>
+          <span>${escapeXml(user.email)}</span>
+          <span>${escapeXml(user.phone || "—")}</span>
+          <span>${escapeXml(user.role)}</span>
+          <span>${escapeXml((user.created_at || "").replace("T", " ").replace("Z", ""))}</span>
+        </div>`).join("")}
+      </div>`;
+  } catch (err) {
+    host.innerHTML = `<p class="empty">Cannot reach the shop server. Run python server.py.</p>`;
   }
 }
 function goPanel(panel) {
