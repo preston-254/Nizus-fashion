@@ -47,7 +47,7 @@ from auth_store import (
     verify_password,
 )
 from notify import broadcast, notify_dispatch, notify_paid_order
-from offers import load_discounts, upsert_discount
+from offers import load_discounts, upsert_discount, upsert_many
 
 ROOT = Path(__file__).resolve().parent
 os.chdir(ROOT)
@@ -602,6 +602,12 @@ class ShopHandler(SimpleHTTPRequestHandler):
         result = upsert_discount(body or {})
         return self._json(result, 200 if result.get("ok") else 400)
 
+    def _admin_discounts_bulk(self, body: dict) -> None:
+        if not self._require_admin():
+            return
+        result = upsert_many(body or {})
+        return self._json(result, 200 if result.get("ok") else 400)
+
     def _auth_logout(self) -> None:
         drop_session(self._token())
         return self._json({"ok": True}, extra={"Set-Cookie": session_cookie("", clear=True)})
@@ -659,6 +665,8 @@ class ShopHandler(SimpleHTTPRequestHandler):
             return self._auth_favorites(body)
         if path == "/api/admin/discounts":
             return self._admin_discount(body)
+        if path == "/api/admin/discounts/bulk":
+            return self._admin_discounts_bulk(body)
         if path == "/api/notify/order":
             return self._notify_order(body)
         if path == "/api/notify/dispatch":

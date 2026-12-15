@@ -12,7 +12,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@700;800&amp;family=Inter:wght@400;600;700&amp;display=swap" media="print" onload="this.media='all'">
   <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@700;800&amp;family=Inter:wght@400;600;700&amp;display=swap"></noscript>
-  <link rel="stylesheet" href="styles.css?v=107">
+  <link rel="stylesheet" href="styles.css?v=108">
 </head>
 <body data-app="shop" data-view="home">
   <a class="skip" href="#content">Skip to content</a>
@@ -65,7 +65,8 @@
       <div class="nav-tools">
         <div class="account">
           <button type="button" class="account-btn" id="account-btn" data-go="account" data-anchor="sign-in" aria-label="Login">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3.2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M5.5 19.2c1.2-2.6 3.5-3.8 6.5-3.8s5.3 1.2 6.5 3.8" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+            <svg id="account-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3.2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M5.5 19.2c1.2-2.6 3.5-3.8 6.5-3.8s5.3 1.2 6.5 3.8" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+            <span class="nav-avatar" id="account-avatar" hidden>N</span>
             <span id="account-label">Login</span>
           </button>
         </div>
@@ -930,6 +931,6 @@
   <div id="toast" class="toast" hidden role="status"></div>
 
   <script src="kits.js?v=59" defer></script>
-  <script src="app.js?v=131" defer></script>
+  <script src="app.js?v=132" defer></script>
 </body>
 </html>

@@ -31,6 +31,20 @@ const RIDERS = [
   { name: "Peter Mutuma", phone: "0722 109 443", bike: "Boda", plate: "KMD 774B" },
   { name: "Lucy Nkirote", phone: "0741 220 090", bike: "Boda", plate: "KME 331D" },
 ];
+function loadExtraRiders() {
+  return (loadJson("nizu-riders", []) || []).filter((rider) => rider && rider.name && rider.phone);
+}
+function shopRiders() {
+  const seen = new Set();
+  const rows = [];
+  [...RIDERS, ...loadExtraRiders()].forEach((rider) => {
+    const key = kenyaPhone(rider.phone) || String(rider.phone || "").replace(/\D/g, "");
+    if (!key || seen.has(key)) return;
+    seen.add(key);
+    rows.push(rider);
+  });
+  return rows;
+}
 const orderBus = typeof BroadcastChannel === "function" ? new BroadcastChannel("nizu-orders") : null;
 const AGE_SIZES = {
   kids: ["4", "5", "6", "7"],
@@ -588,7 +602,8 @@ function riderTel(phone) {
 }
 function findRider(value) {
   const key = String(value || "").trim();
-  return RIDERS.find((rider) => rider.phone === key || rider.name === key) || null;
+  const digits = kenyaPhone(key);
+  return shopRiders().find((rider) => rider.phone === key || rider.name === key || kenyaPhone(rider.phone) === digits) || null;
 }
 function digest(value) {
   let hash = 0;
@@ -922,8 +937,11 @@ function applyDiscounts() {
   applySeasonPrices();
   const deals = state.discounts || {};
   PRODUCTS.forEach((product) => {
-    const deal = deals[clubKey(product)] || deals[product.id];
+    const club = clubKey(product);
+    const season = product.season || "";
+    const deal = deals[`${product.id}|${season}`] || deals[`${club}|${season}`] || deals[product.id] || deals[club];
     if (!deal || !deal.percent) return;
+    if (deal.season && deal.season !== "all" && deal.season !== season) return;
     const was = Number(deal.was) || product.listPrice || product.price;
     product.listPrice = was;
     product.dealPercent = Number(deal.percent) || 0;
@@ -3749,11 +3767,19 @@ function closeAccountMenu() {
 function paintAccount() {
   const label = $("#account-label");
   const btn = $("#account-btn");
-  if (label) label.textContent = state.account ? "Account" : "Login";
+  const icon = $("#account-icon");
+  const avatar = $("#account-avatar");
+  if (label) label.textContent = state.account ? (state.account.name.split(" ")[0] || "Account") : "Login";
   if (btn) {
     btn.dataset.go = "account";
     btn.dataset.anchor = state.account ? "profile-card" : "sign-in";
     btn.setAttribute("aria-label", state.account ? "Account" : "Login");
+    btn.classList.toggle("is-in", Boolean(state.account));
+  }
+  if (icon) icon.hidden = Boolean(state.account);
+  if (avatar) {
+    avatar.hidden = !state.account;
+    if (state.account) avatar.textContent = initialsOf(state.account.name);
   }
   const out = $("#sign-out");
   if (out) out.hidden = !state.account;
@@ -4156,7 +4182,8 @@ function nextOrderId() {
   return `NZ-${Math.max(1048, ...nums, 1047) + 1}`;
 }
 function pickRider(seed) {
-  return RIDERS[Math.abs(seed) % RIDERS.length];
+  const rows = shopRiders();
+  return rows[Math.abs(seed) % rows.length];
 }
 function issueGiftsFromCart(pay) {
   const holder = state.checkout.name || state.account?.name || "Nizu customer";

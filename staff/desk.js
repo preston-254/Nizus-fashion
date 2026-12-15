@@ -42,6 +42,9 @@ const desk = {
   stkPin: "",
   customLine: "",
   cardTimers: [],
+  dealQuery: "",
+  dealSeason: "all",
+  riderForm: false,
 };
 
 function ean13Check(d12) {
@@ -1258,7 +1261,8 @@ function renderDrawer() {
   const live = LIVE_STATUSES.has(status);
   const delivery = order.drop?.mode !== "pickup";
   const customerTel = riderTel(order.phone);
-  const riderOptions = RIDERS.map((rider) => `<option value="${escapeXml(rider.phone)}" ${order.rider?.phone === rider.phone ? "selected" : ""}>${escapeXml(rider.name)} · ${escapeXml(rider.phone)}</option>`).join("");
+  const riders = typeof shopRiders === "function" ? shopRiders() : RIDERS;
+  const riderOptions = riders.map((rider) => `<option value="${escapeXml(rider.phone)}" ${order.rider?.phone === rider.phone ? "selected" : ""}>${escapeXml(rider.name)} · ${escapeXml(rider.phone)}</option>`).join("");
   host.hidden = false;
   host.innerHTML = `
     <header>
@@ -1281,7 +1285,18 @@ function renderDrawer() {
         <option value="">Choose a rider</option>
         ${riderOptions}
       </select>
-    </label>` : ""}
+    </label>
+    <button type="button" class="btn ghost" data-rider-toggle>${desk.riderForm ? "Hide new rider" : "Add new rider"}</button>
+    <form id="rider-form" class="rider-form" ${desk.riderForm ? "" : "hidden"}>
+      <p class="fine">Saved riders stay on this till for the next dispatch.</p>
+      <label>Name<input id="rider-name" required maxlength="40" placeholder="Rider name"></label>
+      <label>Phone<input id="rider-phone" required inputmode="tel" placeholder="07xx xxx xxx"></label>
+      <div class="pair">
+        <label>Bike<input id="rider-bike" maxlength="24" placeholder="Boda"></label>
+        <label>Plate<input id="rider-plate" maxlength="16" placeholder="KMD 412J"></label>
+      </div>
+      <button type="submit" class="btn">Save rider</button>
+    </form>` : ""}
     ${!live && order.rider ? `<p class="when">Rider ${escapeXml(order.rider.name)} · ${escapeXml(order.rider.phone)}${riderTel(order.rider.phone) ? ` · <a href="${riderTel(order.rider.phone)}">Call</a>` : ""}</p>` : ""}
     <div class="actions">
       ${live ? `<button type="button" class="btn done" data-dispatch>${delivery ? "Dispatch" : "Ready for pickup"}</button>` : ""}
@@ -1316,6 +1331,31 @@ function dispatchOrder() {
   goPanel("archives");
   renderDrawer();
   void sendDispatchNotice(order, delivery);
+}
+function saveNewRider() {
+  const name = ($("#rider-name")?.value || "").trim();
+  const raw = ($("#rider-phone")?.value || "").trim();
+  const phone = typeof prettyPhone === "function" ? prettyPhone(kenyaPhone(raw) || raw) : raw;
+  const bike = ($("#rider-bike")?.value || "").trim() || "Boda";
+  const plate = ($("#rider-plate")?.value || "").trim().toUpperCase();
+  if (!name) return toast("Add the rider's name");
+  if (!kenyaPhone(raw) && !kenyaPhone(phone)) return toast("Use a Kenyan mobile like 07xx xxx xxx");
+  const key = kenyaPhone(phone);
+  if (shopRiders().some((rider) => kenyaPhone(rider.phone) === key)) {
+    toast("That rider is already on the list");
+    const sel = $("#desk-rider");
+    const match = shopRiders().find((rider) => kenyaPhone(rider.phone) === key);
+    if (sel && match) sel.value = match.phone;
+    return;
+  }
+  const extra = (typeof loadJson === "function" ? loadJson("nizu-riders", []) : []) || [];
+  extra.push({ name, phone, bike, plate });
+  localStorage.setItem("nizu-riders", JSON.stringify(extra));
+  desk.riderForm = false;
+  renderDrawer();
+  const sel = $("#desk-rider");
+  if (sel) sel.value = phone;
+  toast(`${name} added`);
 }
 async function sendDispatchNotice(order, delivery) {
   const data = typeof notifyDispatch === "function" ? await notifyDispatch(order) : null;
@@ -1531,20 +1571,64 @@ async function renderUsers() {
     host.innerHTML = `<p class="empty">Cannot reach the shop server. Run python server.py.</p>`;
   }
 }
-function dealClubs() {
+function dealProducts() {
   const seen = new Set();
   return PRODUCTS.filter((product) => {
-    if (!CLUB_LEAGUE[product.id]) return false;
     if (product.kind === "gift") return false;
     if (seen.has(product.id)) return false;
     seen.add(product.id);
     return true;
   });
 }
-function seasonWas(product) {
+function seasonWas(product, season) {
   if (!product) return BASE_PRICE;
+  const year = season && season !== "all" ? season : product.season;
+  if (isJerseyKind(product) && (product.group === "retro" || (year && year !== CURRENT_SEASON))) return OLD_KIT_PRICE;
   if (typeof isOldKit === "function" && isOldKit(product)) return OLD_KIT_PRICE;
   return product.listPrice || product.price || BASE_PRICE;
+}
+function dealLookup(deals, product, season) {
+  const club = clubKey(product);
+  const year = season && season !== "all" ? season : "";
+  return (year && (deals[`${product.id}|${year}`] || deals[`${club}|${year}`]))
+    || deals[product.id]
+    || deals[club]
+    || {};
+}
+function filterDealRows() {
+  const q = (desk.dealQuery || "").trim().toLowerCase();
+  const season = desk.dealSeason || "all";
+  let n = 0;
+  $$("[data-deal]").forEach((row) => {
+    const hay = row.dataset.dealSearch || "";
+    const years = (row.dataset.dealSeasons || "").split(",");
+    const matchQ = !q || hay.includes(q);
+    const matchS = season === "all" || years.includes(season) || row.dataset.dealSeason === season;
+    const on = matchQ && matchS;
+    row.hidden = !on;
+    if (on) n += 1;
+  });
+  const count = $("#deal-count");
+  if (count) count.textContent = `${n} product${n === 1 ? "" : "s"}`;
+  const all = $("#deal-all");
+  if (all) all.checked = false;
+}
+function visibleDealRows() {
+  return [...$$("[data-deal]")].filter((row) => !row.hidden);
+}
+function dealBodyFromRow(row, percent, email) {
+  const product = findProduct(row.dataset.deal);
+  if (!product) return null;
+  const season = row.querySelector("[data-deal-season]")?.value || desk.dealSeason || "all";
+  return {
+    productId: product.id,
+    team: product.team || product.name,
+    percent,
+    season,
+    was: seasonWas(product, season),
+    image: product.image || "",
+    email: Boolean(email),
+  };
 }
 async function renderDiscounts() {
   const host = $("#discounts-root");
@@ -1554,62 +1638,114 @@ async function renderDiscounts() {
     await fetchPayConfig();
     const data = await payFetch("/api/discounts");
     const deals = data?.discounts || {};
-    const clubs = dealClubs();
+    const products = dealProducts();
+    const seasons = ["all", ...KIT_SEASONS];
     host.innerHTML = `
       <div class="db-banner">
-        <p><strong>Club discounts</strong></p>
-        <p class="fine">Set a percent off a club. Tick <em>Email favourites</em> to message signed-in shoppers who hearted that team and stayed subscribed. Each mail has an unsubscribe link. Guests who only heart on this phone cannot be emailed.</p>
+        <p><strong>Product discounts</strong></p>
+        <p class="fine">Search a club or product, pick a season, then set a percent off. Select all applies to every visible row. Tick <em>Email favourites</em> to mail signed-in shoppers who hearted that club.</p>
+      </div>
+      <div class="deal-tools">
+        <label class="field deal-search">Search
+          <span class="deal-search-row">
+            <input id="deal-q" type="search" placeholder="Chelsea, retro, gym…" value="${escapeXml(desk.dealQuery || "")}" autocomplete="off">
+            <button type="button" class="btn" id="deal-search">Search</button>
+          </span>
+        </label>
+        <label class="field">Season
+          <select id="deal-season">${seasons.map((year) => `<option value="${year}" ${desk.dealSeason === year ? "selected" : ""}>${year === "all" ? "All seasons" : year}</option>`).join("")}</select>
+        </label>
+      </div>
+      <div class="deal-bulk">
+        <label class="check"><input id="deal-all" type="checkbox"> Select all</label>
+        <label>Off %<input id="deal-bulk-pct" type="number" min="0" max="80" step="1" value="10"></label>
+        <label class="check"><input id="deal-bulk-mail" type="checkbox"> Email favourites</label>
+        <button type="button" class="btn" data-deal-bulk>Apply to selected</button>
+        <span class="fine" id="deal-count"></span>
       </div>
       <p class="fine" id="deal-note"></p>
       <div class="deal-list">
-        ${clubs.map((product) => {
-          const deal = deals[product.id] || {};
-          const was = Number(deal.was) || seasonWas(product);
+        ${products.map((product) => {
+          const years = typeof seasonsFor === "function" ? seasonsFor(product) : [product.season || CURRENT_SEASON];
+          const season = years.includes(desk.dealSeason) ? desk.dealSeason : (product.season || "all");
+          const deal = dealLookup(deals, product, season);
+          const was = Number(deal.was) || seasonWas(product, season);
           const pct = Number(deal.percent) || 0;
           const now = pct ? Math.round(was * (100 - pct) / 100) : was;
           const src = skuImage(product, product.colors?.[0]?.id) || assetUrl(product.image || "");
-          return `<article class="deal-row" data-deal="${escapeXml(product.id)}">
+          const hay = [product.id, product.team, product.name, product.kind, product.season, product.group].join(" ").toLowerCase();
+          return `<article class="deal-row" data-deal="${escapeXml(product.id)}" data-deal-search="${escapeXml(hay)}" data-deal-season="${escapeXml(product.season || "")}" data-deal-seasons="${escapeXml(years.join(","))}">
+            <label class="check deal-pick"><input data-deal-pick type="checkbox"></label>
             ${src ? `<img src="${escapeXml(src)}" alt="">` : `<span class="deal-ph">${escapeXml((product.crest || product.team || "?").slice(0, 3))}</span>`}
             <div>
-              <strong>${escapeXml(product.team)}</strong>
-              <p class="fine">${pct ? `${pct}% off · now ${money(now)}` : `Shop price ${money(was)}`}</p>
+              <strong>${escapeXml(product.name || product.team)}</strong>
+              <p class="fine">${pct ? `${pct}% off · now ${money(now)}` : `Shop price ${money(was)}`}${product.kind ? ` · ${product.kind}` : ""}</p>
             </div>
+            <label>Season
+              <select data-deal-season>${["all", ...years].map((year) => `<option value="${year}" ${year === (deal.season || product.season || "all") ? "selected" : ""}>${year === "all" ? "All" : year}</option>`).join("")}</select>
+            </label>
             <label>Off %<input data-deal-pct type="number" min="0" max="80" step="1" value="${pct}"></label>
-            <label class="check"><input data-deal-mail type="checkbox"> Email favourites</label>
+            <label class="check"><input data-deal-mail type="checkbox"> Email</label>
             <button type="button" class="btn" data-deal-save="${escapeXml(product.id)}">Save</button>
           </article>`;
         }).join("")}
       </div>`;
+    filterDealRows();
   } catch {
     host.innerHTML = `<p class="empty">Cannot reach the shop server. Run python server.py.</p>`;
   }
 }
 async function saveDiscount(clubId) {
   const row = document.querySelector(`[data-deal="${CSS.escape(clubId)}"]`);
-  const product = findProduct(clubId);
   const note = $("#deal-note");
-  if (!row || !product) return;
-  const percent = Number(row.querySelector("[data-deal-pct]")?.value || 0);
-  const email = Boolean(row.querySelector("[data-deal-mail]")?.checked);
+  const percent = Number(row?.querySelector("[data-deal-pct]")?.value || 0);
+  const email = Boolean(row?.querySelector("[data-deal-mail]")?.checked);
+  const body = row ? dealBodyFromRow(row, percent, email) : null;
+  if (!body) return;
   if (note) note.textContent = email ? "Saving and sending emails…" : "Saving…";
   try {
     await fetchPayConfig();
     const data = await payFetch("/api/admin/discounts", {
       method: "POST",
       timeout: 60000,
-      body: {
-        productId: clubId,
-        team: product.team,
-        percent,
-        was: seasonWas(product),
-        image: product.image || "",
-        email,
-      },
+      body,
     });
+    const name = body.team;
     const msg = data?.ok
       ? (email
-        ? `Saved. Emailed ${data.emailed || 0} ${product.team} fan${(data.emailed || 0) === 1 ? "" : "s"}.${data.error ? ` ${data.error}` : ""}`
-        : (data.removed ? `${product.team} is back to full price.` : `Saved ${percent}% off ${product.team}.`))
+        ? `Saved. Emailed ${data.emailed || 0} ${name} fan${(data.emailed || 0) === 1 ? "" : "s"}.${data.error ? ` ${data.error}` : ""}`
+        : (data.removed ? `${name} is back to full price.` : `Saved ${percent}% off ${name}${body.season && body.season !== "all" ? ` · ${body.season}` : ""}.`))
+      : (data?.error || "Could not save.");
+    if (note) note.textContent = msg;
+    toast(msg);
+    void renderDiscounts();
+  } catch {
+    const msg = "Cannot reach the shop server. Run python server.py.";
+    if (note) note.textContent = msg;
+    toast(msg);
+  }
+}
+async function saveSelectedDiscounts() {
+  const rows = visibleDealRows().filter((row) => row.querySelector("[data-deal-pick]")?.checked);
+  const note = $("#deal-note");
+  if (!rows.length) {
+    const msg = "Select products first, or use Select all.";
+    if (note) note.textContent = msg;
+    return toast(msg);
+  }
+  const percent = Number($("#deal-bulk-pct")?.value || 0);
+  const email = Boolean($("#deal-bulk-mail")?.checked);
+  const items = rows.map((row) => dealBodyFromRow(row, percent, false)).filter(Boolean);
+  if (note) note.textContent = email ? "Saving and sending emails…" : `Saving ${items.length} discounts…`;
+  try {
+    await fetchPayConfig();
+    const data = await payFetch("/api/admin/discounts/bulk", {
+      method: "POST",
+      timeout: 60000,
+      body: { items, email },
+    });
+    const msg = data?.ok
+      ? `Saved ${data.saved || 0} discount${(data.saved || 0) === 1 ? "" : "s"}${data.removed ? `, cleared ${data.removed}` : ""}${email ? `. Emailed ${data.emailed || 0}` : ""}.`
       : (data?.error || "Could not save.");
     if (note) note.textContent = msg;
     toast(msg);
@@ -1740,6 +1876,10 @@ function bindDesk() {
       event.preventDefault();
       saveTillCustom();
     }
+    if (event.target.id === "rider-form") {
+      event.preventDefault();
+      saveNewRider();
+    }
   });
   document.addEventListener("click", (event) => {
     const target = event.target instanceof Element ? event.target : null;
@@ -1756,6 +1896,20 @@ function bindDesk() {
     const dealSave = target.closest("[data-deal-save]");
     if (dealSave) {
       void saveDiscount(dealSave.dataset.dealSave);
+      return;
+    }
+    if (target.closest("[data-deal-bulk]")) {
+      void saveSelectedDiscounts();
+      return;
+    }
+    if (target.id === "deal-search") {
+      desk.dealQuery = $("#deal-q")?.value || "";
+      filterDealRows();
+      return;
+    }
+    if (target.closest("[data-rider-toggle]")) {
+      desk.riderForm = !desk.riderForm;
+      renderDrawer();
       return;
     }
     if (target.closest("#nav-toggle")) {
@@ -1988,6 +2142,11 @@ function bindDesk() {
       });
       return;
     }
+    if (target.id === "deal-q") {
+      desk.dealQuery = target.value;
+      filterDealRows();
+      return;
+    }
     if (target.id === "till-name") desk.customer.name = target.value;
     if (target.id === "till-phone" || target.id === "stk-phone") desk.customer.phone = target.value;
     if (target.id === "till-tender" || target.id === "till-ref") {
@@ -2007,7 +2166,29 @@ function bindDesk() {
       loadKitIntoForm($("#kit-club").value, $("#kit-season").value, $("#kit-slot").value);
     });
   });
+  document.addEventListener("change", (event) => {
+    const target = event.target instanceof Element ? event.target : null;
+    if (!target) return;
+    if (target.id === "deal-season") {
+      desk.dealSeason = target.value || "all";
+      filterDealRows();
+      return;
+    }
+    if (target.id === "deal-all") {
+      const on = target.checked;
+      visibleDealRows().forEach((row) => {
+        const box = row.querySelector("[data-deal-pick]");
+        if (box) box.checked = on;
+      });
+    }
+  });
   document.addEventListener("keydown", (event) => {
+    if (event.key === "Enter" && event.target?.id === "deal-q") {
+      event.preventDefault();
+      desk.dealQuery = event.target.value || "";
+      filterDealRows();
+      return;
+    }
     if (event.key === "Escape") {
       if (desk.customLine) closeTillCustom();
       else if (!$("#pay-stage")?.hidden) closePayStage();

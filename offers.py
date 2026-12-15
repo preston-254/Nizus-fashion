@@ -34,8 +34,16 @@ def save_discounts(rows: dict) -> dict:
     return rows
 
 
-def upsert_discount(body: dict) -> dict:
+def discount_key(body: dict) -> tuple[str, str, str]:
     product_id = str(body.get("productId") or body.get("clubId") or "").strip()[:40]
+    season = str(body.get("season") or "").strip()[:12]
+    if season.lower() in {"", "all", "any", "*"}:
+        return product_id, product_id, ""
+    return f"{product_id}|{season}", product_id, season
+
+
+def build_discount(body: dict) -> dict:
+    key, product_id, season = discount_key(body)
     if not product_id:
         return {"ok": False, "error": "Pick a club or product."}
     try:
@@ -49,22 +57,36 @@ def upsert_discount(body: dict) -> dict:
     except (TypeError, ValueError):
         was = 1400
     price = int(round(was * (100 - percent) / 100)) if percent else was
-    rows = load_discounts()
     if percent <= 0:
-        rows.pop(product_id, None)
+        return {"ok": True, "removed": True, "key": key, "productId": product_id, "season": season}
+    return {
+        "ok": True,
+        "key": key,
+        "discount": {
+            "productId": product_id,
+            "season": season,
+            "team": str(body.get("team") or product_id)[:80],
+            "percent": percent,
+            "was": was,
+            "price": price,
+            "image": str(body.get("image") or ""),
+            "note": str(body.get("note") or "")[:200],
+            "active": True,
+        },
+    }
+
+
+def upsert_discount(body: dict) -> dict:
+    built = build_discount(body or {})
+    if not built.get("ok"):
+        return built
+    rows = load_discounts()
+    if built.get("removed"):
+        rows.pop(built["key"], None)
         save_discounts(rows)
         return {"ok": True, "removed": True, "discounts": rows, "emailed": 0}
-    row = {
-        "productId": product_id,
-        "team": str(body.get("team") or product_id)[:80],
-        "percent": percent,
-        "was": was,
-        "price": price,
-        "image": str(body.get("image") or ""),
-        "note": str(body.get("note") or "")[:200],
-        "active": True,
-    }
-    rows[product_id] = row
+    row = built["discount"]
+    rows[built["key"]] = row
     save_discounts(rows)
     emailed = 0
     sms = 0
@@ -75,6 +97,42 @@ def upsert_discount(body: dict) -> dict:
         if not result.get("ok"):
             return {**result, "discounts": rows, "saved": True}
     return {"ok": True, "discount": row, "discounts": rows, "emailed": emailed, "sms": sms}
+
+
+def upsert_many(body: dict) -> dict:
+    items = body.get("items") if isinstance(body.get("items"), list) else []
+    if not items:
+        return {"ok": False, "error": "Pick products to discount."}
+    rows = load_discounts()
+    saved = []
+    removed = 0
+    for item in items:
+        built = build_discount(item if isinstance(item, dict) else {})
+        if not built.get("ok"):
+            continue
+        if built.get("removed"):
+            if rows.pop(built["key"], None) is not None:
+                removed += 1
+            continue
+        rows[built["key"]] = built["discount"]
+        saved.append(built["discount"])
+    save_discounts(rows)
+    emailed = 0
+    if body.get("email"):
+        seen = set()
+        for row in saved:
+            club = str(row.get("productId") or "").split("|")[0]
+            if not club or club in seen:
+                continue
+            seen.add(club)
+            emailed += int(email_club_discount(row).get("email") or 0)
+    return {
+        "ok": True,
+        "discounts": rows,
+        "saved": len(saved),
+        "removed": removed,
+        "emailed": emailed,
+    }
 
 
 def fans_of(club_id: str) -> list[dict]:
@@ -102,7 +160,7 @@ def fans_of(club_id: str) -> list[dict]:
 
 
 def email_club_discount(row: dict) -> dict:
-    club_id = row.get("productId") or ""
+    club_id = str(row.get("productId") or "").split("|")[0]
     team = row.get("team") or club_id
     fans = fans_of(club_id)
     if not fans:

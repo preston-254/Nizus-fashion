@@ -2682,7 +2682,7 @@ body.lock .chat-dock { visibility: hidden; pointer-events: none; }
     object-position: center;
   }
   .account-page, #account-forms { grid-template-columns: 1fr; }
-  .account-btn span { display: none; }
+  .account-btn #account-label { display: none; }
   .wallet-card { grid-template-columns: 1fr; }
 }
 
@@ -2734,6 +2734,21 @@ body.lock .chat-dock { visibility: hidden; pointer-events: none; }
   font-weight: 600;
 }
 .account-btn svg { width: 22px; height: 22px; }
+.nav-avatar {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: #111;
+  color: #fff;
+  font-family: var(--kit), Barlow Condensed, sans-serif;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+}
+.account-btn.is-in .nav-avatar { display: grid; }
+.account-btn.is-in svg { display: none; }
 .account-menu {
   position: absolute;
   top: 96px;
