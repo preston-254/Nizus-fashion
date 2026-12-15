@@ -633,7 +633,7 @@ def send_email(to_email: str, subject: str, text: str, html: str) -> bool:
         host = env("SMTP_HOST")
         port = int(env("SMTP_PORT") or "587")
         user = env("SMTP_USER")
-        password = env("SMTP_PASSWORD")
+        password = env("SMTP_PASSWORD").replace(" ", "")
         msg = MIMEMultipart("alternative")
         msg["Subject"] = subject
         msg["From"] = header_from

@@ -3363,7 +3363,29 @@ body.account-open::after {
 .pass-hint { margin: 0; font-size: 12px; color: #667085; }
 .pass-hint.is-strong { color: #067647; font-weight: 700; }
 .field input.is-strong { border-color: #12b76a; background: #f6fef9; }
-.google-gis { display: grid; justify-items: center; margin-top: 8px; }
+.google-gis { display: grid; justify-items: center; margin-top: 8px; min-height: 44px; }
+.google-popup {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  display: grid;
+  place-items: center;
+  background: rgba(0,0,0,.45);
+  padding: 16px;
+}
+.google-popup[hidden] { display: none; }
+.google-popup-card {
+  width: min(100%, 360px);
+  background: #fff;
+  border-radius: 16px;
+  padding: 22px 20px 16px;
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+  text-align: center;
+}
+.google-popup-card p { margin: 0; font-weight: 700; }
+.google-popup-card .fine { font-weight: 400; }
 .order-card {
   background: #fff;
   border: 1px solid var(--line);

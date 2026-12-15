@@ -12,7 +12,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@700;800&amp;family=Inter:wght@400;600;700&amp;display=swap" media="print" onload="this.media='all'">
   <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@700;800&amp;family=Inter:wght@400;600;700&amp;display=swap"></noscript>
-  <link rel="stylesheet" href="styles.css?v=103">
+  <link rel="stylesheet" href="styles.css?v=104">
 </head>
 <body data-app="shop" data-view="home">
   <a class="skip" href="#content">Skip to content</a>
@@ -407,7 +407,6 @@
             <button type="submit" class="btn dark">Sign in</button>
             <button type="button" class="text-btn forgot-btn" id="forgot-open">Forgot password?</button>
             <p class="fine" id="sign-note"></p>
-            <div id="google-gis" class="google-gis" hidden></div>
           </form>
           <form id="register-form" class="account-card">
             <h2 id="register">Create an account</h2>
@@ -888,9 +887,18 @@
     <button type="button" class="btn line" id="scan-cancel">Cancel</button>
   </aside>
 
+  <div id="google-popup" class="google-popup" hidden>
+    <div class="google-popup-card">
+      <p>Continue with Google</p>
+      <div id="google-gis" class="google-gis"></div>
+      <p class="fine" id="google-popup-note">Choose the Google account you want to use for Nizu's Fashion.</p>
+      <button type="button" class="text-btn" id="google-popup-close">Cancel</button>
+    </div>
+  </div>
+
   <div id="toast" class="toast" hidden role="status"></div>
 
   <script src="kits.js?v=59" defer></script>
-  <script src="app.js?v=126" defer></script>
+  <script src="app.js?v=127" defer></script>
 </body>
 </html>

@@ -3743,41 +3743,56 @@ async function onGoogleCredential(response) {
     toast("Could not reach the shop. Is the server running?");
   }
 }
+function closeGooglePopup() {
+  const overlay = $("#google-popup");
+  if (overlay) overlay.hidden = true;
+}
 async function startGoogleSignIn() {
   try {
     await fetchPayConfig();
     const clientId = state.payLive?.googleClientId;
     if (!clientId) {
-      toast("Add GOOGLE_CLIENT_ID to .env to turn on Google sign-in.");
+      toast("Restart python server.py so it can read GOOGLE_CLIENT_ID from .env.");
       return;
+    }
+    if (location.hostname === "localhost") {
+      toast("Open the shop at http://127.0.0.1:5500/ then try Google again.");
     }
     const ok = await loadGoogleSdk();
     if (!ok) {
       toast("Could not load Google sign-in.");
       return;
     }
+    const overlay = $("#google-popup");
+    const host = $("#google-gis");
+    const note = $("#google-popup-note");
+    if (overlay) overlay.hidden = false;
+    if (host) host.innerHTML = "";
     window.google.accounts.id.initialize({
       client_id: clientId,
-      callback: onGoogleCredential,
+      callback: (response) => {
+        closeGooglePopup();
+        void onGoogleCredential(response);
+      },
       auto_select: false,
-      ux_mode: "popup",
+      cancel_on_tap_outside: true,
+      itp_support: true,
     });
+    if (host) {
+      window.google.accounts.id.renderButton(host, {
+        type: "standard",
+        theme: "outline",
+        size: "large",
+        text: "continue_with",
+        shape: "rectangular",
+        width: 280,
+        logo_alignment: "left",
+      });
+    }
     window.google.accounts.id.prompt((notification) => {
+      if (!note) return;
       if (notification?.isNotDisplayed?.() || notification?.isSkippedMoment?.() || notification?.isDismissedMoment?.()) {
-        const host = $("#google-gis");
-        if (host) {
-          host.hidden = false;
-          host.innerHTML = "";
-          window.google.accounts.id.renderButton(host, {
-            type: "standard",
-            theme: "outline",
-            size: "large",
-            text: "signin_with",
-            shape: "rectangular",
-            width: Math.min(320, host.clientWidth || 320),
-            logo_alignment: "left",
-          });
-        }
+        note.textContent = "Click the Google button below and pick your account.";
       }
     });
   } catch {
@@ -6121,6 +6136,9 @@ function bind() {
     if (event.target.closest("[data-google-auth]")) {
       event.preventDefault();
       void startGoogleSignIn();
+    }
+    if (event.target.id === "google-popup-close" || event.target.id === "google-popup") {
+      closeGooglePopup();
     }
   });
   $("#forgot-open")?.addEventListener("click", () => {
