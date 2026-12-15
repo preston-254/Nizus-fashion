@@ -305,7 +305,12 @@ function gateHtml() {
     <h1>NIZU</h1>
     <p class="site">${label}</p>
     <label>Email<input name="email" type="email" value="${SITE === "admin" ? "admin@nizusfashion.co.ke" : "desk@nizusfashion.co.ke"}" autocomplete="username" required></label>
-    <label>Password<input name="password" type="password" autocomplete="current-password" required></label>
+    <label>Password<span class="secret-field">
+      <input name="password" type="password" autocomplete="current-password" required>
+      <button type="button" class="peek-pass" data-peek-pass aria-label="Hold to view password">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7-10-7-10-7z" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>
+      </button>
+    </span></label>
     <button type="submit" class="btn">Sign in</button>
     <p class="hint">${hint}</p>
     <p class="err" data-err></p>
@@ -1535,6 +1540,7 @@ function paint() {
 }
 
 function bindDesk() {
+  if (typeof bindPeekPass === "function") bindPeekPass();
   document.addEventListener("pointerdown", unlockTone);
   document.addEventListener("keydown", unlockTone);
   document.addEventListener("submit", (event) => {

@@ -87,6 +87,24 @@ img { max-width: 100%; display: block; }
 .pin-pad button:active { background: #eceff3; }
 .err { min-height: 1.2em; margin: 0; color: var(--done); font-size: 13px; }
 .login .hint { margin: 0; color: var(--muted); font-size: 12px; line-height: 1.45; }
+.login .secret-field { position: relative; display: block; }
+.login .secret-field input { padding-right: 44px; }
+.login .peek-pass {
+  position: absolute;
+  right: 6px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 36px;
+  height: 32px;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  touch-action: none;
+}
+.login .peek-pass svg { width: 20px; height: 20px; }
 .users-table {
   gap: 0;
   background: #fff;

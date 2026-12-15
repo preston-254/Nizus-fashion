@@ -3,21 +3,41 @@
 from __future__ import annotations
 
 import base64
-import hashlib
-import hmac
 import json
 import os
-import secrets
-import sqlite3
 import ssl
 import threading
 import time
 import urllib.error
 import urllib.parse
 import urllib.request
-from datetime import datetime, timedelta
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+
+from auth_store import (
+    UniqueError,
+    auth_public_config,
+    bind_env,
+    create_session,
+    create_user,
+    drop_session,
+    google_client_id,
+    init_db,
+    list_users,
+    parse_cookie_token,
+    password_issues,
+    public_user,
+    request_password_reset,
+    reset_password,
+    session_cookie,
+    storage_label,
+    upsert_google_user,
+    user_by_email,
+    user_from_token,
+    valid_email,
+    verify_google_token,
+    verify_password,
+)
 
 ROOT = Path(__file__).resolve().parent
 os.chdir(ROOT)
@@ -38,222 +58,14 @@ def load_env() -> dict[str, str]:
 
 
 ENV = load_env()
+bind_env(ENV)
 PAYMENTS: dict[str, dict] = {}
 TOKEN_CACHE = {"daraja": ("", 0.0)}
-DB_PATH = ROOT / "data" / "nizu.db"
-DB_LOCK = threading.Lock()
-COOKIE = "nizu_session"
-SESSION_DAYS = 7
-PBKDF2_ROUNDS = 200_000
 CORS_HEADERS = "Content-Type, Authorization"
 
 
 def env(key: str, default: str = "") -> str:
     return str(ENV.get(key) or os.environ.get(key) or default).strip()
-
-
-def now_utc() -> datetime:
-    return datetime.utcnow()
-
-
-def iso(dt: datetime | None = None) -> str:
-    return (dt or now_utc()).strftime("%Y-%m-%dT%H:%M:%SZ")
-
-
-def db_conn() -> sqlite3.Connection:
-    DB_PATH.parent.mkdir(parents=True, exist_ok=True)
-    conn = sqlite3.connect(str(DB_PATH), timeout=15)
-    conn.row_factory = sqlite3.Row
-    conn.execute("PRAGMA foreign_keys = ON")
-    return conn
-
-
-def hash_password(password: str) -> str:
-    salt = secrets.token_hex(16)
-    digest = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt.encode("ascii"), PBKDF2_ROUNDS)
-    return f"pbkdf2$sha256${PBKDF2_ROUNDS}${salt}${digest.hex()}"
-
-
-def verify_password(password: str, stored: str) -> bool:
-    try:
-        scheme, algo, rounds, salt, digest = str(stored).split("$")
-        if scheme != "pbkdf2" or algo != "sha256":
-            return False
-        got = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt.encode("ascii"), int(rounds)).hex()
-        return hmac.compare_digest(got, digest)
-    except (TypeError, ValueError):
-        return False
-
-
-def public_user(row: sqlite3.Row) -> dict:
-    return {
-        "id": int(row["id"]),
-        "name": row["name"],
-        "email": row["email"],
-        "phone": row["phone"] or "",
-        "role": row["role"],
-    }
-
-
-def seed_user(conn: sqlite3.Connection, email: str, name: str, password: str, role: str, phone: str = "") -> None:
-    email = email.strip().lower()
-    if not email:
-        return
-    existing = conn.execute("SELECT id FROM users WHERE email = ?", (email,)).fetchone()
-    if existing:
-        conn.execute(
-            "UPDATE users SET name = ?, password_hash = ?, role = ? WHERE email = ?",
-            (name.strip() or email, hash_password(password), role, email),
-        )
-        return
-    conn.execute(
-        "INSERT INTO users (email, name, phone, password_hash, role, created_at) VALUES (?, ?, ?, ?, ?, ?)",
-        (email, name.strip() or email, phone, hash_password(password), role, iso()),
-    )
-
-
-def init_db() -> None:
-    with DB_LOCK:
-        conn = db_conn()
-        try:
-            conn.executescript(
-                """
-                CREATE TABLE IF NOT EXISTS users (
-                  id INTEGER PRIMARY KEY AUTOINCREMENT,
-                  email TEXT NOT NULL UNIQUE,
-                  name TEXT NOT NULL,
-                  phone TEXT NOT NULL DEFAULT '',
-                  password_hash TEXT NOT NULL,
-                  role TEXT NOT NULL DEFAULT 'customer',
-                  created_at TEXT NOT NULL
-                );
-                CREATE TABLE IF NOT EXISTS sessions (
-                  token TEXT PRIMARY KEY,
-                  user_id INTEGER NOT NULL,
-                  created_at TEXT NOT NULL,
-                  expires_at TEXT NOT NULL,
-                  FOREIGN KEY(user_id) REFERENCES users(id)
-                );
-                CREATE INDEX IF NOT EXISTS idx_sessions_user ON sessions(user_id);
-                """
-            )
-            # Local demo only — override with ADMIN_EMAIL / ADMIN_PASSWORD in .env (see .env.example).
-            seed_user(
-                conn,
-                env("ADMIN_EMAIL", "admin@nizusfashion.co.ke"),
-                env("ADMIN_NAME", "Shop Admin"),
-                env("ADMIN_PASSWORD", "Admin123!"),
-                "admin",
-            )
-            seed_user(
-                conn,
-                env("DESK_EMAIL", "desk@nizusfashion.co.ke"),
-                env("DESK_NAME", "Dispatch Desk"),
-                env("DESK_PASSWORD", "Desk123!"),
-                "desk",
-            )
-            conn.commit()
-        finally:
-            conn.close()
-
-
-def user_by_email(email: str) -> sqlite3.Row | None:
-    email = email.strip().lower()
-    with DB_LOCK:
-        conn = db_conn()
-        try:
-            return conn.execute("SELECT * FROM users WHERE email = ?", (email,)).fetchone()
-        finally:
-            conn.close()
-
-
-def create_user(name: str, email: str, phone: str, password: str, role: str = "customer") -> sqlite3.Row:
-    with DB_LOCK:
-        conn = db_conn()
-        try:
-            cur = conn.execute(
-                "INSERT INTO users (email, name, phone, password_hash, role, created_at) VALUES (?, ?, ?, ?, ?, ?)",
-                (email, name, phone, hash_password(password), role, iso()),
-            )
-            conn.commit()
-            return conn.execute("SELECT * FROM users WHERE id = ?", (cur.lastrowid,)).fetchone()
-        finally:
-            conn.close()
-
-
-def create_session(user_id: int) -> str:
-    token = secrets.token_urlsafe(32)
-    created = now_utc()
-    expires = created + timedelta(days=SESSION_DAYS)
-    with DB_LOCK:
-        conn = db_conn()
-        try:
-            conn.execute("DELETE FROM sessions WHERE expires_at < ?", (iso(),))
-            conn.execute(
-                "INSERT INTO sessions (token, user_id, created_at, expires_at) VALUES (?, ?, ?, ?)",
-                (token, user_id, iso(created), iso(expires)),
-            )
-            conn.commit()
-        finally:
-            conn.close()
-    return token
-
-
-def user_from_token(token: str) -> sqlite3.Row | None:
-    token = (token or "").strip()
-    if not token:
-        return None
-    with DB_LOCK:
-        conn = db_conn()
-        try:
-            return conn.execute(
-                """
-                SELECT u.* FROM sessions s
-                JOIN users u ON u.id = s.user_id
-                WHERE s.token = ? AND s.expires_at > ?
-                """,
-                (token, iso()),
-            ).fetchone()
-        finally:
-            conn.close()
-
-
-def drop_session(token: str) -> None:
-    token = (token or "").strip()
-    if not token:
-        return
-    with DB_LOCK:
-        conn = db_conn()
-        try:
-            conn.execute("DELETE FROM sessions WHERE token = ?", (token,))
-            conn.commit()
-        finally:
-            conn.close()
-
-
-def session_cookie(token: str, clear: bool = False) -> str:
-    if clear:
-        return f"{COOKIE}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0"
-    age = SESSION_DAYS * 86400
-    return f"{COOKIE}={urllib.parse.quote(token)}; Path=/; HttpOnly; SameSite=Lax; Max-Age={age}"
-
-
-def valid_email(value: str) -> bool:
-    text = value.strip()
-    if "@" not in text or text.startswith("@") or text.endswith("@"):
-        return False
-    local, _, host = text.partition("@")
-    return bool(local) and "." in host
-
-
-def parse_cookie_token(raw: str) -> str:
-    for part in (raw or "").split(";"):
-        if "=" not in part:
-            continue
-        key, value = part.strip().split("=", 1)
-        if key == COOKIE:
-            return urllib.parse.unquote(value.strip())
-    return ""
 
 
 def intasend_live() -> bool:
@@ -317,6 +129,7 @@ def pay_config() -> dict:
         "publicKey": public if secret else "",
         "currency": "KES",
         "merchant": "Nizu's Fashion",
+        **auth_public_config(),
     }
 
 
@@ -481,13 +294,19 @@ class ShopHandler(SimpleHTTPRequestHandler):
         email = str(body.get("email") or "").strip().lower()
         phone = str(body.get("phone") or "").strip()[:32]
         password = str(body.get("password") or "")
-        if not name or not valid_email(email) or len(password) < 6:
-            return self._json({"ok": False, "error": "Name, a valid email and a password of at least 6 characters are required."}, 400)
-        if user_by_email(email):
+        if not name or not valid_email(email):
+            return self._json({"ok": False, "error": "Name and a valid email are required."}, 400)
+        issues = password_issues(password)
+        if issues:
+            return self._json({"ok": False, "error": "Use a strong password with " + ", ".join(issues) + "."}, 400)
+        existing = user_by_email(email)
+        if existing:
+            if existing.get("google_id") and not existing.get("password_hash"):
+                return self._json({"ok": False, "error": "That email already uses Google. Sign in with Google."}, 409)
             return self._json({"ok": False, "error": "That email already has an account. Sign in instead."}, 409)
         try:
             row = create_user(name[:80], email, phone, password, "customer")
-        except sqlite3.IntegrityError:
+        except UniqueError:
             return self._json({"ok": False, "error": "That email already has an account. Sign in instead."}, 409)
         token = create_session(int(row["id"]))
         return self._json(
@@ -498,8 +317,12 @@ class ShopHandler(SimpleHTTPRequestHandler):
     def _auth_login(self, body: dict, admin_only: bool = False) -> None:
         email = str(body.get("email") or "").strip().lower()
         password = str(body.get("password") or "")
-        row = user_by_email(email) if email and password else None
-        if not row or not verify_password(password, row["password_hash"]):
+        if not email or not password:
+            return self._json({"ok": False, "error": "Email and password are required."}, 401)
+        row = user_by_email(email)
+        if row and row.get("google_id") and not row.get("password_hash"):
+            return self._json({"ok": False, "error": "This account uses Google. Sign in with Google."}, 401)
+        if not row or not verify_password(password, row.get("password_hash") or ""):
             return self._json({"ok": False, "error": "No account with that email and password."}, 401)
         if admin_only and row["role"] != "admin":
             return self._json({"ok": False, "error": "Admin accounts only."}, 403)
@@ -508,6 +331,35 @@ class ShopHandler(SimpleHTTPRequestHandler):
             {"ok": True, "token": token, "user": public_user(row)},
             extra={"Set-Cookie": session_cookie(token)},
         )
+
+    def _auth_google(self, body: dict) -> None:
+        if not google_client_id():
+            return self._json({"ok": False, "error": "Google sign-in is not configured yet."}, 503)
+        profile = verify_google_token(str(body.get("credential") or ""))
+        if not profile:
+            return self._json({"ok": False, "error": "Google could not verify that sign-in."}, 401)
+        row = upsert_google_user(profile)
+        token = create_session(int(row["id"]))
+        return self._json(
+            {"ok": True, "token": token, "user": public_user(row)},
+            extra={"Set-Cookie": session_cookie(token)},
+        )
+
+    def _auth_forgot(self, body: dict) -> None:
+        result = request_password_reset(str(body.get("email") or ""), str(body.get("phone") or ""))
+        status = 200 if result.get("ok") else 400
+        return self._json(result, status)
+
+    def _auth_reset(self, body: dict) -> None:
+        result = reset_password(
+            str(body.get("password") or ""),
+            token=str(body.get("token") or ""),
+            code=str(body.get("code") or "").strip(),
+            email=str(body.get("email") or "").strip().lower(),
+        )
+        if not result.get("ok"):
+            return self._json(result, 400)
+        return self._json(result, extra={"Set-Cookie": session_cookie(result["token"])})
 
     def _auth_me(self) -> None:
         row = user_from_token(self._token())
@@ -528,26 +380,7 @@ class ShopHandler(SimpleHTTPRequestHandler):
     def _admin_users(self) -> None:
         if not self._require_admin():
             return
-        with DB_LOCK:
-            conn = db_conn()
-            try:
-                rows = conn.execute(
-                    "SELECT id, name, email, phone, role, created_at FROM users ORDER BY id"
-                ).fetchall()
-            finally:
-                conn.close()
-        users = [
-            {
-                "id": int(row["id"]),
-                "name": row["name"],
-                "email": row["email"],
-                "phone": row["phone"] or "",
-                "role": row["role"],
-                "created_at": row["created_at"],
-            }
-            for row in rows
-        ]
-        return self._json({"ok": True, "file": str(DB_PATH), "users": users})
+        return self._json({"ok": True, "file": storage_label(), "users": list_users()})
 
     def _auth_logout(self) -> None:
         drop_session(self._token())
@@ -588,6 +421,12 @@ class ShopHandler(SimpleHTTPRequestHandler):
             return self._auth_register(body)
         if path == "/api/auth/login":
             return self._auth_login(body, admin_only=False)
+        if path == "/api/auth/google":
+            return self._auth_google(body)
+        if path == "/api/auth/forgot":
+            return self._auth_forgot(body)
+        if path == "/api/auth/reset":
+            return self._auth_reset(body)
         if path == "/api/auth/logout":
             return self._auth_logout()
         if path == "/api/admin/login":
@@ -628,7 +467,7 @@ def main() -> None:
     pay_port = int(env("PAY_PORT") or "8787")
     cfg = pay_config()
     print(f"Payments: {'live' if cfg['live'] else 'sandbox'} · provider {cfg['provider']} · M-Pesa {cfg['mpesa']} · card {cfg['card']}", flush=True)
-    print(f"Auth DB {DB_PATH} · admin {env('ADMIN_EMAIL', 'admin@nizusfashion.co.ke')}", flush=True)
+    print(f"Auth DB {storage_label()} · admin {env('ADMIN_EMAIL', 'admin@nizusfashion.co.ke')} · Google {'on' if google_client_id() else 'off'}", flush=True)
     threading.Thread(target=serve, args=(pay_port, PayOnlyHandler, "Pay API"), daemon=True).start()
     try:
         serve(shop_port, ShopHandler, "Shop")

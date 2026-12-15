@@ -3649,6 +3649,233 @@ function authFail(noteEl, message) {
   if (noteEl) noteEl.textContent = message;
   toast(message);
 }
+function passwordScore(password) {
+  const value = String(password || "");
+  const checks = [
+    value.length >= 10,
+    /[a-z]/.test(value),
+    /[A-Z]/.test(value),
+    /\d/.test(value),
+    /[^A-Za-z0-9]/.test(value),
+  ];
+  const n = checks.filter(Boolean).length;
+  return { n, strong: n === 5, missing: ["10+ characters", "a lowercase letter", "an uppercase letter", "a number", "a symbol"].filter((_, i) => !checks[i]) };
+}
+function paintPasswordMeter(input, meter, hint, submit) {
+  if (!input) return;
+  const { n, strong, missing } = passwordScore(input.value);
+  const level = strong ? 4 : Math.min(3, n);
+  if (meter) {
+    meter.dataset.level = String(input.value ? level : 0);
+    meter.classList.toggle("is-strong", strong);
+  }
+  input.classList.toggle("is-strong", strong);
+  if (hint) {
+    hint.classList.toggle("is-strong", strong);
+    hint.textContent = strong
+      ? "Strong password"
+      : (input.value ? `Add ${missing.join(", ")}.` : "Use 10+ characters with upper, lower, a number and a symbol. Turns green when strong.");
+  }
+  if (submit) submit.disabled = !strong;
+}
+function hidePeekedPasswords() {
+  $$(".secret-field").forEach((wrap) => {
+    wrap.classList.remove("is-shown");
+    const input = wrap.querySelector("input");
+    if (input) input.type = "password";
+  });
+}
+function bindPeekPass() {
+  if (bindPeekPass.ready) return;
+  bindPeekPass.ready = true;
+  const show = (event) => {
+    const btn = event.target.closest("[data-peek-pass]");
+    if (!btn) return;
+    event.preventDefault();
+    const wrap = btn.closest(".secret-field");
+    const input = wrap?.querySelector("input");
+    if (!input) return;
+    wrap.classList.add("is-shown");
+    input.type = "text";
+  };
+  document.addEventListener("pointerdown", show);
+  document.addEventListener("pointerup", hidePeekedPasswords);
+  document.addEventListener("pointercancel", hidePeekedPasswords);
+  window.addEventListener("blur", hidePeekedPasswords);
+}
+let googleAuthReady = null;
+function loadGoogleSdk() {
+  if (googleAuthReady) return googleAuthReady;
+  googleAuthReady = new Promise((resolve) => {
+    if (window.google?.accounts?.id) {
+      resolve(true);
+      return;
+    }
+    const script = document.createElement("script");
+    script.src = "https://accounts.google.com/gsi/client";
+    script.async = true;
+    script.onload = () => resolve(Boolean(window.google?.accounts?.id));
+    script.onerror = () => resolve(false);
+    document.head.appendChild(script);
+  });
+  return googleAuthReady;
+}
+async function onGoogleCredential(response) {
+  try {
+    await fetchPayConfig();
+    const data = await payFetch("/api/auth/google", { method: "POST", body: { credential: response.credential } });
+    if (!data?.ok || !data.user) {
+      toast(data?.error || "Google sign-in failed.");
+      return;
+    }
+    setAuthToken(data.token || "");
+    applyUser(data.user);
+    paintAccount();
+    toast(`Welcome, ${state.account.name.split(" ")[0]}`);
+    renderAccount();
+  } catch {
+    toast("Could not reach the shop. Is the server running?");
+  }
+}
+async function startGoogleSignIn() {
+  try {
+    await fetchPayConfig();
+    const clientId = state.payLive?.googleClientId;
+    if (!clientId) {
+      toast("Add GOOGLE_CLIENT_ID to .env to turn on Google sign-in.");
+      return;
+    }
+    const ok = await loadGoogleSdk();
+    if (!ok) {
+      toast("Could not load Google sign-in.");
+      return;
+    }
+    window.google.accounts.id.initialize({
+      client_id: clientId,
+      callback: onGoogleCredential,
+      auto_select: false,
+      ux_mode: "popup",
+    });
+    window.google.accounts.id.prompt((notification) => {
+      if (notification?.isNotDisplayed?.() || notification?.isSkippedMoment?.() || notification?.isDismissedMoment?.()) {
+        const host = $("#google-gis");
+        if (host) {
+          host.hidden = false;
+          host.innerHTML = "";
+          window.google.accounts.id.renderButton(host, {
+            type: "standard",
+            theme: "outline",
+            size: "large",
+            text: "signin_with",
+            shape: "rectangular",
+            width: Math.min(320, host.clientWidth || 320),
+            logo_alignment: "left",
+          });
+        }
+      }
+    });
+  } catch {
+    toast("Google sign-in is unavailable right now.");
+  }
+}
+function openResetForm(opts = {}) {
+  const form = $("#reset-form");
+  const request = $("#reset-request");
+  const confirm = $("#reset-confirm");
+  if (!form) return;
+  form.hidden = false;
+  if ($("#reset-email") && opts.email) $("#reset-email").value = opts.email;
+  if ($("#reset-token")) $("#reset-token").value = opts.token || "";
+  if (request) request.hidden = Boolean(opts.token);
+  if (confirm) confirm.hidden = !opts.token && !opts.code;
+  if (opts.token && confirm) confirm.hidden = false;
+  $("#reset-copy").textContent = opts.token
+    ? "Choose a strong new password. Hold the eye icon to check what you typed."
+    : "We’ll email a reset link and text a code if this number is on the account.";
+  $("#reset-form").scrollIntoView({ behavior: "smooth", block: "center" });
+}
+function closeResetForm() {
+  const form = $("#reset-form");
+  if (form) form.hidden = true;
+  if ($("#reset-confirm")) $("#reset-confirm").hidden = true;
+  if ($("#reset-request")) $("#reset-request").hidden = false;
+  if ($("#reset-note")) $("#reset-note").textContent = "";
+  if ($("#reset-token")) $("#reset-token").value = "";
+}
+async function sendPasswordReset(event) {
+  event.preventDefault();
+  const note = $("#reset-note");
+  const email = $("#reset-email")?.value.trim() || "";
+  const phone = $("#reset-phone")?.value.trim() || "";
+  if (note) note.textContent = "";
+  try {
+    await fetchPayConfig();
+    const data = await payFetch("/api/auth/forgot", { method: "POST", body: { email, phone } });
+    if (!data?.ok) {
+      authFail(note, data?.error || "Could not start a reset.");
+      return;
+    }
+    const confirm = $("#reset-confirm");
+    if (confirm) confirm.hidden = false;
+    if (data.devReset?.token && $("#reset-token")) $("#reset-token").value = data.devReset.token;
+    if (data.devReset?.code && $("#reset-code")) $("#reset-code").value = data.devReset.code;
+    const bits = [];
+    if (data.email) bits.push("email");
+    if (data.sms) bits.push("SMS");
+    const sent = bits.length ? `Sent by ${bits.join(" and ")}.` : "If that account exists, we sent a reset email and SMS.";
+    if (note) note.textContent = data.devReset ? `${sent} Local preview code ${data.devReset.code}.` : sent;
+    toast(sent);
+  } catch {
+    authFail(note, "Could not reach the shop. Is the server running?");
+  }
+}
+async function saveResetPassword() {
+  const note = $("#reset-note");
+  const password = $("#reset-pass")?.value || "";
+  const { strong, missing } = passwordScore(password);
+  if (!strong) {
+    authFail(note, `Use a strong password. Add ${missing.join(", ")}.`);
+    return;
+  }
+  try {
+    await fetchPayConfig();
+    const data = await payFetch("/api/auth/reset", {
+      method: "POST",
+      body: {
+        password,
+        token: $("#reset-token")?.value || "",
+        code: $("#reset-code")?.value.trim() || "",
+        email: $("#reset-email")?.value.trim() || $("#sign-email")?.value.trim() || "",
+      },
+    });
+    if (!data?.ok || !data.user) {
+      authFail(note, data?.error || "That reset code is not valid.");
+      return;
+    }
+    setAuthToken(data.token || "");
+    applyUser(data.user);
+    paintAccount();
+    closeResetForm();
+    toast("Password updated");
+    renderAccount();
+  } catch {
+    authFail(note, "Could not reach the shop. Is the server running?");
+  }
+}
+function consumeResetLink() {
+  const params = new URLSearchParams(location.search);
+  const fromQuery = params.get("reset") || "";
+  const fromHash = (location.hash.match(/reset=([^&]+)/) || [])[1] || "";
+  const token = fromQuery || decodeURIComponent(fromHash);
+  if (!token) return;
+  setView("account");
+  openResetForm({ token });
+  try {
+    params.delete("reset");
+    const next = `${location.pathname}${params.toString() ? `?${params}` : ""}#account`;
+    history.replaceState({}, "", next);
+  } catch { /* ignore */ }
+}
 async function signIn(email, password) {
   const note = $("#sign-note");
   if (note) note.textContent = "";
@@ -3677,6 +3904,11 @@ async function registerAccount(form) {
   if (note) note.textContent = "";
   if (!form.name || !form.email || !form.password) {
     authFail(note, "Name, email and a password are required.");
+    return;
+  }
+  const strength = passwordScore(form.password);
+  if (!strength.strong) {
+    authFail(note, `Use a strong password. Add ${strength.missing.join(", ")}.`);
     return;
   }
   try {
@@ -3827,6 +4059,7 @@ function renderAccount() {
   const on = Boolean(state.account);
   forms.hidden = on;
   signed.hidden = !on;
+  if (on) closeResetForm();
   if (on) {
     $("#profile-name").value = state.account.name || "";
     $("#profile-phone").value = state.account.phone || "";
@@ -5862,6 +6095,7 @@ function bind() {
   document.addEventListener("click", (event) => {
     if (!event.target.closest(".account") && !event.target.closest("#account-menu")) closeAccountMenu();
   });
+  bindPeekPass();
   $("#sign-in-form")?.addEventListener("submit", (event) => {
     event.preventDefault();
     void signIn($("#sign-email").value.trim(), $("#sign-pass").value);
@@ -5875,6 +6109,24 @@ function bind() {
       password: $("#reg-pass").value,
     });
   });
+  $("#reg-pass")?.addEventListener("input", () => {
+    paintPasswordMeter($("#reg-pass"), $("#reg-meter"), $("#reg-strength"), $("#reg-submit"));
+  });
+  $("#reset-pass")?.addEventListener("input", () => {
+    paintPasswordMeter($("#reset-pass"), $("#reset-meter"), $("#reset-strength"), $("#reset-save"));
+  });
+  document.addEventListener("click", (event) => {
+    if (event.target.closest("[data-google-auth]")) {
+      event.preventDefault();
+      void startGoogleSignIn();
+    }
+  });
+  $("#forgot-open")?.addEventListener("click", () => {
+    openResetForm({ email: $("#sign-email")?.value.trim() || "" });
+  });
+  $("#reset-cancel")?.addEventListener("click", closeResetForm);
+  $("#reset-form")?.addEventListener("submit", (event) => { void sendPasswordReset(event); });
+  $("#reset-save")?.addEventListener("click", () => { void saveResetPassword(); });
   $("#profile-form")?.addEventListener("submit", (event) => {
     event.preventDefault();
     saveProfile();
@@ -6022,6 +6274,7 @@ if (document.body.dataset.app === "shop") {
   bind();
   watchShopOrders();
   setView("home");
+  consumeResetLink();
   startKitHero();
   const later = window.requestIdleCallback || ((fn) => setTimeout(fn, 1));
   later(() => {

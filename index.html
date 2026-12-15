@@ -12,7 +12,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@700;800&amp;family=Inter:wght@400;600;700&amp;display=swap" media="print" onload="this.media='all'">
   <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@700;800&amp;family=Inter:wght@400;600;700&amp;display=swap"></noscript>
-  <link rel="stylesheet" href="styles.css?v=102">
+  <link rel="stylesheet" href="styles.css?v=103">
 </head>
 <body data-app="shop" data-view="home">
   <a class="skip" href="#content">Skip to content</a>
@@ -385,20 +385,84 @@
           <form id="sign-in-form" class="account-card">
             <h2 id="sign-in">Sign in</h2>
             <p>View your account and check your order status.</p>
+            <button type="button" class="google-btn" data-google-auth>
+              <svg class="google-g" viewBox="0 0 48 48" aria-hidden="true">
+                <path fill="#FFC107" d="M43.6 20.1H42V20H24v8h11.3C33.7 32.7 29.3 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 8 3l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.7-.4-3.9z"/>
+                <path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 8 3l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/>
+                <path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-7.9l-6.5 5C9.5 39.6 16.2 44 24 44z"/>
+                <path fill="#1976D2" d="M43.6 20.1H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C36.9 39.2 44 34 44 24c0-1.3-.1-2.7-.4-3.9z"/>
+              </svg>
+              <span>Sign in with Google</span>
+            </button>
+            <p class="auth-split"><span>or use your email</span></p>
             <label class="field">Email<input id="sign-email" type="email" autocomplete="username" required></label>
-            <label class="field">Password<input id="sign-pass" type="password" autocomplete="current-password" required></label>
+            <label class="field">Password
+              <span class="secret-field">
+                <input id="sign-pass" type="password" autocomplete="current-password" required>
+                <button type="button" class="peek-pass" data-peek-pass aria-label="Hold to view password">
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7-10-7-10-7z" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>
+                </button>
+              </span>
+            </label>
             <button type="submit" class="btn dark">Sign in</button>
+            <button type="button" class="text-btn forgot-btn" id="forgot-open">Forgot password?</button>
             <p class="fine" id="sign-note"></p>
+            <div id="google-gis" class="google-gis" hidden></div>
           </form>
           <form id="register-form" class="account-card">
             <h2 id="register">Create an account</h2>
             <p>Track orders, save items to lists and more.</p>
+            <button type="button" class="google-btn" data-google-auth>
+              <svg class="google-g" viewBox="0 0 48 48" aria-hidden="true">
+                <path fill="#FFC107" d="M43.6 20.1H42V20H24v8h11.3C33.7 32.7 29.3 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 8 3l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.7-.4-3.9z"/>
+                <path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 8 3l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/>
+                <path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-7.9l-6.5 5C9.5 39.6 16.2 44 24 44z"/>
+                <path fill="#1976D2" d="M43.6 20.1H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C36.9 39.2 44 34 44 24c0-1.3-.1-2.7-.4-3.9z"/>
+              </svg>
+              <span>Sign up with Google</span>
+            </button>
+            <p class="auth-split"><span>or create with email</span></p>
             <label class="field">Name<input id="reg-name" autocomplete="name" required></label>
             <label class="field">Email<input id="reg-email" type="email" autocomplete="email" required></label>
-            <label class="field">Phone<input id="reg-phone" type="tel" autocomplete="tel"></label>
-            <label class="field">Password<input id="reg-pass" type="password" autocomplete="new-password" required></label>
-            <button type="submit" class="btn dark">Create account</button>
+            <label class="field">Phone<input id="reg-phone" type="tel" autocomplete="tel" placeholder="07xx for SMS reset"></label>
+            <label class="field">Password
+              <span class="secret-field">
+                <input id="reg-pass" type="password" autocomplete="new-password" required minlength="10">
+                <button type="button" class="peek-pass" data-peek-pass aria-label="Hold to view password">
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7-10-7-10-7z" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>
+                </button>
+              </span>
+            </label>
+            <div class="pass-meter" id="reg-meter" data-level="0" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+            <p class="pass-hint" id="reg-strength">Use 10+ characters with upper, lower, a number and a symbol. Turns green when strong.</p>
+            <button type="submit" class="btn dark" id="reg-submit" disabled>Create account</button>
             <p class="fine" id="reg-note"></p>
+          </form>
+          <form id="reset-form" class="account-card" hidden>
+            <h2 id="reset-password">Reset password</h2>
+            <p id="reset-copy">We’ll email a reset link and text a code if this number is on the account.</p>
+            <div id="reset-request">
+              <label class="field">Email<input id="reset-email" type="email" autocomplete="username" required></label>
+              <label class="field">Phone <span class="fine">(optional SMS)</span><input id="reset-phone" type="tel" autocomplete="tel" placeholder="07xx xxx xxx"></label>
+              <button type="submit" class="btn dark">Send email &amp; SMS</button>
+            </div>
+            <div id="reset-confirm" hidden>
+              <label class="field">Code from SMS or email<input id="reset-code" inputmode="numeric" autocomplete="one-time-code" maxlength="6"></label>
+              <input id="reset-token" type="hidden">
+              <label class="field">New password
+                <span class="secret-field">
+                  <input id="reset-pass" type="password" autocomplete="new-password" minlength="10">
+                  <button type="button" class="peek-pass" data-peek-pass aria-label="Hold to view password">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7-10-7-10-7z" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>
+                  </button>
+                </span>
+              </label>
+              <div class="pass-meter" id="reset-meter" data-level="0" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+              <p class="pass-hint" id="reset-strength">Use a strong password. The bar turns green when it is strong enough.</p>
+              <button type="button" class="btn dark" id="reset-save" disabled>Save new password</button>
+            </div>
+            <button type="button" class="text-btn forgot-btn" id="reset-cancel">Back to sign in</button>
+            <p class="fine" id="reset-note"></p>
           </form>
         </div>
         <div id="account-signed" hidden>
@@ -820,6 +884,6 @@
   <div id="toast" class="toast" hidden role="status"></div>
 
   <script src="kits.js?v=59" defer></script>
-  <script src="app.js?v=123" defer></script>
+  <script src="app.js?v=124" defer></script>
 </body>
 </html>
