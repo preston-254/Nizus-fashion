@@ -132,13 +132,20 @@ def valid_email(value: str) -> bool:
 
 def kenya_msisdn(value: str) -> str:
     digits = "".join(ch for ch in str(value or "") if ch.isdigit())
-    if digits.startswith("254") and len(digits) == 12:
+    if digits.startswith("254") and len(digits) == 12 and digits[3] in "71":
         return digits
-    if digits.startswith("0") and len(digits) == 10:
+    if digits.startswith("0") and len(digits) == 10 and digits[1] in "71":
         return "254" + digits[1:]
-    if len(digits) == 9:
+    if len(digits) == 9 and digits[0] in "71":
         return "254" + digits
     return ""
+
+
+def pretty_kenya(phone: str) -> str:
+    digits = kenya_msisdn(phone)
+    if not digits:
+        return ""
+    return "0" + digits[3:]
 
 
 def public_user(row) -> dict:
@@ -151,6 +158,7 @@ def public_user(row) -> dict:
         "role": data.get("role") or "customer",
         "google": bool(data.get("google_id")),
         "password": bool(data.get("password_hash")),
+        "needsPhone": bool(data.get("google_id")) and not kenya_msisdn(data.get("phone") or ""),
     }
 
 
@@ -370,6 +378,15 @@ def _schema_sql() -> str:
       password_hash TEXT NOT NULL DEFAULT '',
       google_id TEXT UNIQUE,
       role TEXT NOT NULL DEFAULT 'customer',
+      marketing_opt_in INTEGER NOT NULL DEFAULT 0,
+      created_at TEXT NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS shoppers (
+      msisdn TEXT PRIMARY KEY,
+      email TEXT NOT NULL DEFAULT '',
+      name TEXT NOT NULL DEFAULT '',
+      last_order TEXT NOT NULL DEFAULT '',
+      opted_in INTEGER NOT NULL DEFAULT 1,
       created_at TEXT NOT NULL
     );
     CREATE TABLE IF NOT EXISTS sessions (
@@ -394,6 +411,8 @@ def _migrate_sqlite() -> None:
         cols = {row[1] for row in conn.execute("PRAGMA table_info(users)")}
         if "google_id" not in cols:
             conn.execute("ALTER TABLE users ADD COLUMN google_id TEXT")
+        if "marketing_opt_in" not in cols:
+            conn.execute("ALTER TABLE users ADD COLUMN marketing_opt_in INTEGER NOT NULL DEFAULT 0")
         conn.executescript(
             """
             CREATE TABLE IF NOT EXISTS password_resets (
@@ -405,11 +424,43 @@ def _migrate_sqlite() -> None:
             );
             CREATE INDEX IF NOT EXISTS idx_sessions_user ON sessions(user_id);
             CREATE INDEX IF NOT EXISTS idx_users_google ON users(google_id);
+            CREATE TABLE IF NOT EXISTS shoppers (
+              msisdn TEXT PRIMARY KEY,
+              email TEXT NOT NULL DEFAULT '',
+              name TEXT NOT NULL DEFAULT '',
+              last_order TEXT NOT NULL DEFAULT '',
+              opted_in INTEGER NOT NULL DEFAULT 1,
+              created_at TEXT NOT NULL
+            );
             """
         )
         conn.commit()
     finally:
         conn.close()
+
+
+def _try_sql(sql: str) -> None:
+    try:
+        execute(sql)
+    except Exception:
+        pass
+
+
+def _migrate_columns() -> None:
+    _try_sql("ALTER TABLE users ADD COLUMN google_id TEXT")
+    _try_sql("ALTER TABLE users ADD COLUMN marketing_opt_in INTEGER NOT NULL DEFAULT 0")
+    _try_sql(
+        """
+        CREATE TABLE IF NOT EXISTS shoppers (
+          msisdn TEXT PRIMARY KEY,
+          email TEXT NOT NULL DEFAULT '',
+          name TEXT NOT NULL DEFAULT '',
+          last_order TEXT NOT NULL DEFAULT '',
+          opted_in INTEGER NOT NULL DEFAULT 1,
+          created_at TEXT NOT NULL
+        )
+        """
+    )
 
 
 def init_engine() -> str:
@@ -461,6 +512,7 @@ def init_db() -> None:
                 _migrate_sqlite()
         else:
             raise
+    _migrate_columns()
     seed_user(
         env("ADMIN_EMAIL", "admin@nizusfashion.co.ke"),
         env("ADMIN_NAME", "Shop Admin"),
@@ -491,6 +543,23 @@ def user_by_google(sub: str):
 
 def user_from_id(user_id: int):
     return fetchone("SELECT * FROM users WHERE id = ?", (int(user_id),))
+
+
+def update_profile(user_id: int, name: str, phone: str):
+    name = (name or "").strip()[:80]
+    if not name:
+        return None, "Add your name."
+    raw = (phone or "").strip()
+    if any(ch.isalpha() for ch in raw):
+        return None, "Enter a Kenyan mobile like 07xx xxx xxx — not your name."
+    msisdn = kenya_msisdn(raw)
+    if raw and not msisdn:
+        return None, "Enter a Kenyan number starting with 07 or 01."
+    row = execute(
+        "UPDATE users SET name = ?, phone = ? WHERE id = ? RETURNING *",
+        (name, pretty_kenya(msisdn) if msisdn else "", int(user_id)),
+    )
+    return row or user_from_id(int(user_id)), None
 
 
 def create_user(name: str, email: str, phone: str, password: str, role: str = "customer"):

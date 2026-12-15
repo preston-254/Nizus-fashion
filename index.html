@@ -12,7 +12,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@700;800&amp;family=Inter:wght@400;600;700&amp;display=swap" media="print" onload="this.media='all'">
   <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@700;800&amp;family=Inter:wght@400;600;700&amp;display=swap"></noscript>
-  <link rel="stylesheet" href="styles.css?v=104">
+  <link rel="stylesheet" href="styles.css?v=106">
 </head>
 <body data-app="shop" data-view="home">
   <a class="skip" href="#content">Skip to content</a>
@@ -59,7 +59,7 @@
         <button type="button" data-filter-jump="ball">Balls</button>
         <button type="button" data-filter-jump="shoes">Shoes</button>
         <button type="button" data-filter-jump="retro">Retro</button>
-        <button type="button" data-go="gifts">Gifts</button>
+        <button type="button" data-go="gifts" data-needs-auth>Gifts</button>
         <button type="button" data-go="support">Help</button>
       </nav>
       <div class="nav-tools">
@@ -110,7 +110,7 @@
         <button type="button" data-filter-jump="shorts">Shorts</button>
         <button type="button" data-filter-jump="gk">Keepers</button>
         <button type="button" data-go="browse">Leagues</button>
-        <button type="button" data-go="gifts">Gift cards</button>
+        <button type="button" data-go="gifts" data-needs-auth>Gift cards</button>
       </div>
       <p class="menu-kicker">Account</p>
       <div class="menu-group">
@@ -214,8 +214,12 @@
           <h1>Gift cards</h1>
           <p class="page-note">A Nizu card they can spend on any jersey in the shop. Pay with M-Pesa or card. The card lands on their profile, hidden until they press Unhide.</p>
         </header>
+        <div id="gift-gate" class="gift-gate" hidden>
+          <p>Sign in to buy a Nizu card and keep it on your profile.</p>
+          <button type="button" class="btn dark" data-go="account" data-anchor="sign-in">Sign in</button>
+        </div>
         <div id="gift-grid" class="gift-board"></div>
-        <div class="gift-perks">
+        <div class="gift-perks" hidden>
           <article>
             <h3>On their profile</h3>
             <p>After payment the card is saved to the buyer’s account. Number and PIN stay hidden until Unhide.</p>
@@ -472,17 +476,42 @@
           </form>
         </div>
         <div id="account-signed" hidden>
-          <form id="profile-form" class="account-card" >
-            <h2 id="profile-card">My profile</h2>
-            <p class="fine" id="profile-email"></p>
-            <label class="field">Name<input id="profile-name" autocomplete="name"></label>
-            <label class="field">Phone<input id="profile-phone" type="tel" autocomplete="tel"></label>
-            <div class="account-actions">
-              <button type="submit" class="btn dark">Save profile</button>
-              <button type="button" class="btn line" id="sign-out">Sign out</button>
-              <button type="button" class="btn line" data-go="orders">My orders</button>
+          <article id="profile-card" class="profile-shell">
+            <div class="profile-hero">
+              <div class="profile-avatar" id="profile-avatar" aria-hidden="true">N</div>
+              <div class="profile-hero-copy">
+                <p class="kicker">My profile</p>
+                <h2 id="profile-display-name">Account</h2>
+                <p class="fine" id="profile-email"></p>
+                <p class="profile-chips">
+                  <span class="profile-chip" id="profile-google-chip" hidden>Google</span>
+                  <span class="profile-chip is-phone" id="profile-phone-chip" hidden></span>
+                </p>
+              </div>
             </div>
-          </form>
+            <form id="profile-form" class="profile-edit">
+              <h3>Edit profile</h3>
+              <p class="fine">Name and Kenyan mobile stay on your account for orders, M-Pesa and SMS.</p>
+              <div id="profile-phone-need" class="profile-callout" hidden>
+                <strong>Add a Kenyan mobile</strong>
+                <p>You joined with Google. Add a 07 or 01 number so we can text order updates and password help.</p>
+              </div>
+              <label class="field">Name<input id="profile-name" autocomplete="name" maxlength="80"></label>
+              <label class="field">Mobile number
+                <span class="phone-row">
+                  <span class="phone-cc">+254</span>
+                  <input id="profile-phone" type="tel" inputmode="numeric" autocomplete="tel" placeholder="7xx xxx xxx" maxlength="12">
+                </span>
+              </label>
+              <p class="fine" id="profile-phone-hint">Safaricom or Airtel, like 0711 392 840. Needed if you signed in with Google.</p>
+              <p class="fine" id="profile-note"></p>
+              <div class="account-actions">
+                <button type="submit" class="btn dark">Save profile</button>
+                <button type="button" class="btn line" id="sign-out">Sign out</button>
+                <button type="button" class="btn line" data-go="orders">My orders</button>
+              </div>
+            </form>
+          </article>
         </div>
       </div>
     </section>
@@ -703,7 +732,7 @@
         <button type="button" data-filter-jump="ball">Balls</button>
         <button type="button" data-filter-jump="shoes">Shoes</button>
         <button type="button" data-filter-jump="retro">Retro</button>
-        <button type="button" data-go="gifts">Gift cards</button>
+        <button type="button" data-go="gifts" data-needs-auth>Gift cards</button>
       </div>
       <div>
         <h3>Help</h3>
@@ -890,8 +919,8 @@
   <div id="google-popup" class="google-popup" hidden>
     <div class="google-popup-card">
       <p>Continue with Google</p>
+      <p class="fine" id="google-popup-note">Tap the Google button and pick the account you shop with. On a phone, allow pop-ups if Safari asks.</p>
       <div id="google-gis" class="google-gis"></div>
-      <p class="fine" id="google-popup-note">Choose the Google account you want to use for Nizu's Fashion.</p>
       <button type="button" class="text-btn" id="google-popup-close">Cancel</button>
     </div>
   </div>
@@ -899,6 +928,6 @@
   <div id="toast" class="toast" hidden role="status"></div>
 
   <script src="kits.js?v=59" defer></script>
-  <script src="app.js?v=127" defer></script>
+  <script src="app.js?v=128" defer></script>
 </body>
 </html>

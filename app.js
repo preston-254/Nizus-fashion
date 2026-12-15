@@ -555,6 +555,8 @@ function applyUser(user) {
     email: user.email,
     phone: user.phone || "",
     role: user.role || "customer",
+    google: Boolean(user.google),
+    needsPhone: Boolean(user.needsPhone) || (Boolean(user.google) && !kenyaPhone(user.phone || "")),
   };
   saveAccount();
   return state.account;
@@ -2522,10 +2524,10 @@ function issueWalletCard({ amount, holder, email, phone, note, payRef }) {
   return card;
 }
 function visibleWallet() {
-  const email = (state.account?.email || "").toLowerCase();
-  const phone = kenyaPhone(state.account?.phone || "");
+  if (!state.account) return [];
+  const email = (state.account.email || "").toLowerCase();
+  const phone = kenyaPhone(state.account.phone || "");
   return state.wallet.filter((card) => {
-    if (!state.account) return true;
     if (!card.email && !card.phone) return true;
     if (email && (card.email || "").toLowerCase() === email) return true;
     if (phone && kenyaPhone(card.phone) === phone) return true;
@@ -2535,6 +2537,10 @@ function visibleWallet() {
 function renderWallet() {
   const host = $("#wallet-wrap");
   if (!host) return;
+  if (!state.account) {
+    host.innerHTML = "";
+    return;
+  }
   const cards = visibleWallet();
   if (!cards.length) {
     host.innerHTML = "";
@@ -2560,7 +2566,16 @@ function renderWallet() {
 }
 function renderGifts() {
   const grid = $("#gift-grid");
+  const gate = $("#gift-gate");
+  const perks = document.querySelector(".gift-perks");
   if (!grid) return;
+  const signedIn = Boolean(state.account);
+  if (gate) gate.hidden = signedIn;
+  if (perks) perks.hidden = !signedIn;
+  if (!signedIn) {
+    grid.innerHTML = "";
+    return;
+  }
   grid.innerHTML = PRODUCTS.filter((p) => p.kind === "gift").map((product) => `
     <article class="gift-offer">
       ${nizuPlastic({ amount: product.price, holder: "Your name", pan: "8800000000001400", theme: product.giftTheme }, { reveal: false })}
@@ -2600,6 +2615,11 @@ function giftPayReady() {
   return "";
 }
 function openGiftPay(id) {
+  if (!state.account) {
+    toast("Sign in to buy a gift card.");
+    setView("account", "sign-in");
+    return;
+  }
   state.giftBuy = id;
   state.payingGift = false;
   state.checkout.pay = state.checkout.pay || "mpesa";
@@ -3039,7 +3059,13 @@ function setView(view, anchor) {
   if (view === "retro") renderRetro();
   if (view === "browse") renderBrowse();
   if (view === "gifts") renderGifts();
-  if (view === "gift-pay") renderGiftPay();
+  if (view === "gift-pay") {
+    if (!state.account) {
+      toast("Sign in to buy a gift card.");
+      return setView("account", "sign-in");
+    }
+    renderGiftPay();
+  }
   if (view === "favourites") renderFavourites();
   if (view === "customize") {
     loadChelseaFont();
@@ -3650,6 +3676,7 @@ function paintAccount() {
   }
   const out = $("#sign-out");
   if (out) out.hidden = !state.account;
+  $$("[data-needs-auth]").forEach((el) => { el.hidden = !state.account; });
 }
 function authFail(noteEl, message) {
   if (noteEl) noteEl.textContent = message;
@@ -3737,8 +3764,13 @@ async function onGoogleCredential(response) {
     setAuthToken(data.token || "");
     applyUser(data.user);
     paintAccount();
-    toast(`Welcome, ${state.account.name.split(" ")[0]}`);
     renderAccount();
+    toast(`Welcome, ${state.account.name.split(" ")[0]}`);
+    $("#profile-card")?.scrollIntoView({ block: "start" });
+    if (state.account.needsPhone) {
+      toast("Add your Kenyan mobile so we can text your orders.");
+      $("#profile-phone")?.focus();
+    }
   } catch {
     toast("Could not reach the shop. Is the server running?");
   }
@@ -3746,6 +3778,23 @@ async function onGoogleCredential(response) {
 function closeGooglePopup() {
   const overlay = $("#google-popup");
   if (overlay) overlay.hidden = true;
+  document.body.classList.remove("lock");
+}
+function renderGoogleButton() {
+  const host = $("#google-gis");
+  const overlay = $("#google-popup");
+  if (!host || !window.google?.accounts?.id) return;
+  host.innerHTML = "";
+  const width = Math.max(240, Math.min(400, Math.floor((host.clientWidth || overlay?.clientWidth || 320))));
+  window.google.accounts.id.renderButton(host, {
+    type: "standard",
+    theme: "outline",
+    size: "large",
+    text: "continue_with",
+    shape: "rectangular",
+    width,
+    logo_alignment: "left",
+  });
 }
 async function startGoogleSignIn() {
   try {
@@ -3767,6 +3816,7 @@ async function startGoogleSignIn() {
     const host = $("#google-gis");
     const note = $("#google-popup-note");
     if (overlay) overlay.hidden = false;
+    document.body.classList.add("lock");
     if (host) host.innerHTML = "";
     window.google.accounts.id.initialize({
       client_id: clientId,
@@ -3777,22 +3827,16 @@ async function startGoogleSignIn() {
       auto_select: false,
       cancel_on_tap_outside: true,
       itp_support: true,
+      use_fedcm_for_prompt: false,
+      ux_mode: "popup",
     });
-    if (host) {
-      window.google.accounts.id.renderButton(host, {
-        type: "standard",
-        theme: "outline",
-        size: "large",
-        text: "continue_with",
-        shape: "rectangular",
-        width: 280,
-        logo_alignment: "left",
-      });
-    }
+    requestAnimationFrame(() => {
+      requestAnimationFrame(renderGoogleButton);
+    });
     window.google.accounts.id.prompt((notification) => {
       if (!note) return;
       if (notification?.isNotDisplayed?.() || notification?.isSkippedMoment?.() || notification?.isDismissedMoment?.()) {
-        note.textContent = "Click the Google button below and pick your account.";
+        note.textContent = "Tap Continue with Google below. On a phone, allow pop-ups if the browser asks.";
       }
     });
   } catch {
@@ -3910,8 +3954,9 @@ async function signIn(email, password) {
     setAuthToken(data.token || "");
     applyUser(data.user);
     paintAccount();
-    toast(`Welcome back, ${state.account.name.split(" ")[0]}`);
     renderAccount();
+    toast(`Welcome back, ${state.account.name.split(" ")[0]}`);
+    $("#profile-card")?.scrollIntoView({ block: "start" });
   } catch {
     authFail(note, "Could not reach the shop. Is the server running?");
   }
@@ -3941,19 +3986,55 @@ async function registerAccount(form) {
     setAuthToken(data.token || "");
     applyUser(data.user);
     paintAccount();
-    toast("Account created");
     renderAccount();
+    toast("Account created");
+    $("#profile-card")?.scrollIntoView({ block: "start" });
+    if (state.account.needsPhone) $("#profile-phone")?.focus();
   } catch {
     authFail(note, "Could not reach the shop. Is the server running?");
   }
 }
-function saveProfile() {
+function profilePhoneLocal(raw) {
+  const d = kenyaPhone(raw);
+  if (d) return d.slice(3);
+  if (/[A-Za-z]/.test(String(raw || ""))) return "";
+  return String(raw || "").replace(/\D/g, "").slice(0, 10);
+}
+function initialsOf(name) {
+  const parts = String(name || "").trim().split(/\s+/).filter(Boolean);
+  if (!parts.length) return "N";
+  return ((parts[0][0] || "") + (parts[1]?.[0] || "")).toUpperCase();
+}
+async function saveProfile() {
   if (!state.account) return;
-  state.account.name = $("#profile-name").value.trim() || state.account.name;
-  state.account.phone = $("#profile-phone").value.trim();
-  saveAccount();
-  paintAccount();
-  toast("Profile saved");
+  const note = $("#profile-note");
+  const name = $("#profile-name")?.value.trim() || state.account.name;
+  const local = ($("#profile-phone")?.value || "").trim();
+  if (note) note.textContent = "";
+  if (local && !kenyaPhone(local)) {
+    const msg = "Enter a Kenyan mobile like 07xx xxx xxx.";
+    if (note) note.textContent = msg;
+    toast(msg);
+    return;
+  }
+  try {
+    await fetchPayConfig();
+    const data = await payFetch("/api/auth/profile", { method: "POST", body: { name, phone: local } });
+    if (!data?.ok || !data.user) {
+      const msg = data?.error || "Could not save profile.";
+      if (note) note.textContent = msg;
+      toast(msg);
+      return;
+    }
+    applyUser(data.user);
+    paintAccount();
+    renderAccount();
+    toast("Profile saved");
+  } catch {
+    const msg = "Could not reach the shop. Is the server running?";
+    if (note) note.textContent = msg;
+    toast(msg);
+  }
 }
 async function signOut() {
   try { await payFetch("/api/auth/logout", { method: "POST" }); } catch { /* ignore */ }
@@ -4078,9 +4159,28 @@ function renderAccount() {
   signed.hidden = !on;
   if (on) closeResetForm();
   if (on) {
-    $("#profile-name").value = state.account.name || "";
-    $("#profile-phone").value = state.account.phone || "";
-    $("#profile-email").textContent = state.account.email;
+    const name = state.account.name || "Account";
+    if ($("#profile-name")) $("#profile-name").value = name;
+    if ($("#profile-phone")) $("#profile-phone").value = profilePhoneLocal(state.account.phone || "");
+    if ($("#profile-email")) $("#profile-email").textContent = state.account.email;
+    if ($("#profile-display-name")) $("#profile-display-name").textContent = name;
+    if ($("#profile-avatar")) $("#profile-avatar").textContent = initialsOf(name);
+    const googleChip = $("#profile-google-chip");
+    if (googleChip) googleChip.hidden = !state.account.google;
+    const phoneChip = $("#profile-phone-chip");
+    const pretty = prettyPhone(state.account.phone || "");
+    if (phoneChip) {
+      phoneChip.hidden = !pretty;
+      phoneChip.textContent = pretty;
+    }
+    const need = $("#profile-phone-need");
+    if (need) need.hidden = !state.account.needsPhone;
+    const hint = $("#profile-phone-hint");
+    if (hint) {
+      hint.textContent = state.account.google
+        ? "Google accounts need a Kenyan 07 or 01 number for order SMS and password help."
+        : "Safaricom or Airtel, like 0711 392 840.";
+    }
   }
   paintAccount();
   renderWallet();
@@ -5155,7 +5255,26 @@ function finishGiftPayment(pay) {
   saveOrders();
   closePay();
   toast(`${money(product.price)} gift card is on your profile`);
+  void notifyPaidOrder(order);
   setView("account");
+}
+async function notifyPaidOrder(order) {
+  if (!order) return;
+  try {
+    await fetchPayConfig();
+    await payFetch("/api/notify/order", {
+      method: "POST",
+      timeout: 25000,
+      body: {
+        orderId: order.id,
+        name: order.name || state.account?.name || "",
+        email: order.email || state.account?.email || "",
+        phone: order.phone || state.checkout?.phone || state.account?.phone || "",
+        total: order.total,
+        items: (order.items || []).slice(0, 6).map((item) => `${item.qty}× ${item.title}`),
+      },
+    });
+  } catch { /* checkout already succeeded */ }
 }
 function finishPayment(pay) {
   clearTimeout(mpesaTimer);
@@ -5169,6 +5288,7 @@ function finishPayment(pay) {
   closePay();
   openCart(false);
   toast(`Paid ${money(order.total)} · ${order.id}`);
+  void notifyPaidOrder(order);
   if (order.drop?.mode === "digital") {
     setView("account");
     return;
@@ -6149,7 +6269,12 @@ function bind() {
   $("#reset-save")?.addEventListener("click", () => { void saveResetPassword(); });
   $("#profile-form")?.addEventListener("submit", (event) => {
     event.preventDefault();
-    saveProfile();
+    void saveProfile();
+  });
+  $("#profile-phone")?.addEventListener("input", () => {
+    const input = $("#profile-phone");
+    if (!input) return;
+    input.value = input.value.replace(/\D/g, "").slice(0, 10);
   });
   $("#sign-out")?.addEventListener("click", () => { void signOut(); });
   paintAccount();

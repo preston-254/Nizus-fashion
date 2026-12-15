@@ -31,6 +31,7 @@ from auth_store import (
     reset_password,
     session_cookie,
     storage_label,
+    update_profile,
     upsert_google_user,
     user_by_email,
     user_from_token,
@@ -38,6 +39,7 @@ from auth_store import (
     verify_google_token,
     verify_password,
 )
+from notify import broadcast, notify_paid_order
 
 ROOT = Path(__file__).resolve().parent
 os.chdir(ROOT)
@@ -367,6 +369,25 @@ class ShopHandler(SimpleHTTPRequestHandler):
             return self._json({"ok": False, "error": "Sign in required."}, 401)
         return self._json({"ok": True, "user": public_user(row)})
 
+    def _auth_profile(self, body: dict) -> None:
+        row = user_from_token(self._token())
+        if not row:
+            return self._json({"ok": False, "error": "Sign in required."}, 401)
+        updated, error = update_profile(int(row["id"]), str(body.get("name") or ""), str(body.get("phone") or ""))
+        if error:
+            return self._json({"ok": False, "error": error}, 400)
+        return self._json({"ok": True, "user": public_user(updated)})
+
+    def _notify_order(self, body: dict) -> None:
+        result = notify_paid_order(body or {})
+        return self._json(result, 200 if result.get("ok") else 400)
+
+    def _admin_broadcast(self, body: dict) -> None:
+        if not self._require_admin():
+            return
+        result = broadcast(str(body.get("kind") or ""))
+        return self._json(result, 200 if result.get("ok") else 400)
+
     def _require_admin(self):
         row = user_from_token(self._token())
         if not row:
@@ -429,6 +450,12 @@ class ShopHandler(SimpleHTTPRequestHandler):
             return self._auth_reset(body)
         if path == "/api/auth/logout":
             return self._auth_logout()
+        if path == "/api/auth/profile":
+            return self._auth_profile(body)
+        if path == "/api/notify/order":
+            return self._notify_order(body)
+        if path == "/api/admin/broadcast":
+            return self._admin_broadcast(body)
         if path == "/api/admin/login":
             return self._auth_login(body, admin_only=True)
         if path == "/api/pay/stk":

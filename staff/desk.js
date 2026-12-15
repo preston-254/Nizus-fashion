@@ -1416,6 +1416,23 @@ function showPanel(panel) {
   if (panel === "users") renderUsers();
 }
 
+async function sendShopBlast(kind) {
+  const note = $("#blast-note");
+  if (note) note.textContent = "Sending…";
+  try {
+    await fetchPayConfig();
+    const data = await payFetch("/api/admin/broadcast", { method: "POST", body: { kind }, timeout: 25000 });
+    const msg = data?.ok
+      ? `Sent ${data.sms || 0} SMS and ${data.email || 0} emails to ${data.audience || 0} shoppers.`
+      : (data?.error || "Could not send.");
+    if (note) note.textContent = msg;
+    toast(msg);
+  } catch {
+    const msg = "Cannot reach the shop server. Run python server.py.";
+    if (note) note.textContent = msg;
+    toast(msg);
+  }
+}
 async function renderUsers() {
   const host = $("#users-root");
   if (!host) return;
@@ -1433,6 +1450,16 @@ async function renderUsers() {
         <p><strong>Customer database</strong> · table <code>users</code></p>
         <p class="fine">Server: <code>${escapeXml(data.file || "data/nizu.db")}</code></p>
         <p class="fine">${rows.length} row${rows.length === 1 ? "" : "s"} · passwords hashed, never shown. Anyone who registers in the shop appears here.</p>
+      </div>
+      <div class="blast-card">
+        <p><strong>Shopper messages</strong></p>
+        <p class="fine">Paid orders get a thank-you SMS and email. These buttons text and email people who have already shopped — new arrivals, a deal, or a come-back reminder. Emails include a kit banner and new-arrival photos.</p>
+        <div class="blast-actions">
+          <button type="button" class="btn" data-blast="arrivals">New arrivals</button>
+          <button type="button" class="btn ghost" data-blast="discount">This week’s deal</button>
+          <button type="button" class="btn ghost" data-blast="reminder">Come back</button>
+        </div>
+        <p class="fine" id="blast-note"></p>
       </div>
       <label class="field db-search">Search customers<input id="user-q" type="search" placeholder="Name, email or phone" autocomplete="off"></label>
       <div class="table users-table" id="users-table">
@@ -1583,6 +1610,11 @@ function bindDesk() {
     if (!target) return;
     if (target.closest("[data-out]")) {
       signOutStaff();
+      return;
+    }
+    const blast = target.closest("[data-blast]");
+    if (blast) {
+      void sendShopBlast(blast.dataset.blast);
       return;
     }
     if (target.closest("#nav-toggle")) {

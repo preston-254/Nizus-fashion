@@ -141,6 +141,21 @@ img { max-width: 100%; display: block; }
 .db-banner p { margin: 0; }
 .db-banner .fine { margin-top: 4px; }
 .db-search { max-width: 420px; margin: 0 0 12px; }
+.blast-card {
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 14px 16px;
+  margin-bottom: 12px;
+}
+.blast-card p { margin: 0; }
+.blast-card .fine { margin-top: 6px; }
+.blast-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
 
 .btn {
   height: 44px;
