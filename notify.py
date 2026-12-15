@@ -1,4 +1,4 @@
-"""Order thank-you and shopper SMS/email for Nizu's Fashion."""
+"""Order thank-you, dispatch, and shopper SMS/email for Nizu's Fashion."""
 from __future__ import annotations
 
 import time
@@ -16,7 +16,6 @@ from auth_store import (
     valid_email,
 )
 
-SHOP = "Nizu's Fashion"
 SHOP_LINE = "Shop B25, Tashmara Mall, Meru"
 CARE = "+254 711 392 840"
 GH = "https://raw.githubusercontent.com/preston-254/Nizus-fashion/main"
@@ -31,11 +30,7 @@ _LAST_ORDER: dict[str, float] = {}
 SMS = {
     "thanks": (
         "Thank you so much for shopping at Nizu's Fashion. "
-        "Your order {order_id} is confirmed. {shop}. {care}"
-    ),
-    "welcome": (
-        "You're on Nizu's Fashion updates. We'll text you new arrivals, kit drops and deals. "
-        f"{SHOP_LINE}."
+        "Order {order_id} is confirmed. We'll text you new kits and deals. {shop}"
     ),
     "arrivals": (
         "New kits just landed at Nizu's Fashion. This season jerseys KES 1,400, last season KES 500. "
@@ -49,13 +44,30 @@ SMS = {
         "Missing your club colours? Nizu's Fashion still has this season kits at KES 1,400. "
         f"Drop by {SHOP_LINE} — we'd love to see you."
     ),
+    "dispatch": (
+        "Nizu's Fashion: Order {order_id} is on the way. "
+        "Rider {rider} {phone}{bike}. {shop}"
+    ),
+    "ready": (
+        "Nizu's Fashion: Order {order_id} is ready for pickup at Shop B25, Tashmara Mall, Meru. {care}"
+    ),
 }
 
 EMAIL = {
     "thanks": {
         "subject": "Thank you so much for shopping at Nizu's Fashion",
         "title": "Thank you so much",
-        "lead": "Your order is confirmed. We packed this with care at Tashmara Mall.",
+        "lead": "Your order is confirmed. Here is the kit you paid for.",
+    },
+    "dispatch": {
+        "subject": "Your Nizu's Fashion order is on the way",
+        "title": "Your order is on the way",
+        "lead": "A rider has left Shop B25 with your order.",
+    },
+    "ready": {
+        "subject": "Your Nizu's Fashion order is ready for pickup",
+        "title": "Ready at Shop B25",
+        "lead": "Your order is packed and waiting at Tashmara Mall.",
     },
     "arrivals": {
         "subject": "New kits just landed at Nizu's Fashion",
@@ -90,6 +102,52 @@ def pretty_kenya(phone: str) -> str:
     if not digits:
         return ""
     return "0" + digits[3:]
+
+
+def _email_img(url: str) -> str:
+    text = str(url or "").strip()
+    if not text:
+        return ""
+    if text.lower().endswith(".webp"):
+        text = text[:-5] + ".png"
+    if text.startswith("http://") or text.startswith("https://"):
+        return text
+    path = text.lstrip("/").replace("\\", "/")
+    if path.startswith("../"):
+        path = path[3:]
+    return f"{GH}/{path}"
+
+
+def _kes(value) -> str:
+    try:
+        return f"KES {int(round(float(value))):,}".replace(",", ",")
+    except (TypeError, ValueError):
+        return ""
+
+
+def _item_rows(items) -> list[dict]:
+    rows = []
+    if not isinstance(items, list):
+        return rows
+    for row in items[:8]:
+        if isinstance(row, str):
+            rows.append({"title": row, "qty": 1, "size": "", "price": "", "image": "", "printName": "", "number": ""})
+            continue
+        if not isinstance(row, dict):
+            continue
+        rows.append(
+            {
+                "title": str(row.get("title") or row.get("name") or "Kit"),
+                "qty": row.get("qty") or 1,
+                "size": str(row.get("size") or ""),
+                "price": row.get("price") or "",
+                "image": _email_img(str(row.get("image") or "")),
+                "printName": str(row.get("printName") or row.get("namePrint") or ""),
+                "number": str(row.get("number") or ""),
+                "badge": str(row.get("badge") or ""),
+            }
+        )
+    return rows
 
 
 def remember_shopper(name: str, email: str, phone: str, order_id: str) -> bool:
@@ -149,14 +207,122 @@ def _arrivals_table() -> str:
     return f'<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>{cells}</tr></table>'
 
 
-def shop_email_html(kind: str, name: str, extra_html: str = "") -> tuple[str, str]:
+def _hero_html(url: str, alt: str) -> str:
+    src = _email_img(url)
+    if not src:
+        return ""
+    return (
+        f'<tr><td style="padding:0;background:#f5f5f5" align="center">'
+        f'<img src="{_esc(src)}" alt="{_esc(alt)}" width="560" '
+        f'style="display:block;width:100%;max-width:560px;height:auto;max-height:420px;object-fit:contain;background:#f5f5f5">'
+        f"</td></tr>"
+    )
+
+
+def _order_details_html(payload: dict) -> str:
+    rows = _item_rows(payload.get("items"))
+    order_id = str(payload.get("orderId") or payload.get("order_id") or "")
+    pay = str(payload.get("pay") or payload.get("method") or "")
+    drop = str(payload.get("drop") or payload.get("address") or "")
+    mode = str(payload.get("mode") or "")
+    bag = _kes(payload.get("bag"))
+    delivery = _kes(payload.get("delivery"))
+    total = _kes(payload.get("total"))
+    bits = []
+    if order_id:
+        bits.append(f"<p style='margin:0 0 8px;font-size:16px;font-weight:800'>Order {_esc(order_id)}</p>")
+    meta = []
+    if pay:
+        meta.append(pay)
+    if mode == "pickup":
+        meta.append("Pickup at Shop B25")
+    elif drop:
+        meta.append(drop)
+    if meta:
+        bits.append(f"<p style='margin:0 0 14px;color:#667085;font-size:13px'>{_esc(' · '.join(meta))}</p>")
+    for row in rows:
+        extra = []
+        if row["size"] and row["size"] != "—":
+            extra.append(f"Size {row['size']}")
+        if row["printName"]:
+            extra.append(row["printName"])
+        if row["number"]:
+            extra.append(f"No. {row['number']}")
+        if row["badge"]:
+            extra.append(row["badge"])
+        detail = " · ".join(extra)
+        img = (
+            f"<img src='{_esc(row['image'])}' alt='' width='72' style='display:block;width:72px;height:auto;border-radius:8px;border:1px solid #eee'>"
+            if row["image"]
+            else ""
+        )
+        price = _kes(row["price"])
+        bits.append(
+            f"""
+            <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 12px">
+              <tr>
+                <td width="84" valign="top">{img}</td>
+                <td valign="top" style="padding-left:10px">
+                  <p style="margin:0;font-weight:700">{int(row['qty'] or 1)}× {_esc(row['title'])}</p>
+                  <p style="margin:4px 0 0;font-size:13px;color:#667085">{_esc(detail)}</p>
+                  <p style="margin:6px 0 0;font-weight:700">{_esc(price)}</p>
+                </td>
+              </tr>
+            </table>
+            """
+        )
+    totals = []
+    if bag:
+        totals.append(f"<tr><td style='padding:2px 0;color:#667085'>Bag</td><td align='right'>{_esc(bag)}</td></tr>")
+    if delivery:
+        totals.append(f"<tr><td style='padding:2px 0;color:#667085'>Delivery</td><td align='right'>{_esc(delivery)}</td></tr>")
+    if total:
+        totals.append(f"<tr><td style='padding:8px 0 0;font-weight:800'>Total</td><td align='right' style='padding:8px 0 0;font-weight:800'>{_esc(total)}</td></tr>")
+    if totals:
+        bits.append(f"<table role='presentation' width='100%' cellpadding='0' cellspacing='0' style='margin-top:8px;border-top:1px solid #eee;padding-top:8px'>{''.join(totals)}</table>")
+    return "".join(bits)
+
+
+def _rider_html(payload: dict) -> str:
+    rider = payload.get("rider") or {}
+    if not isinstance(rider, dict):
+        rider = {}
+    name = str(rider.get("name") or payload.get("riderName") or "")
+    phone = pretty_kenya(str(rider.get("phone") or payload.get("riderPhone") or "")) or str(rider.get("phone") or "")
+    bike = str(rider.get("bike") or "")
+    plate = str(rider.get("plate") or "")
+    if not name and not phone:
+        return ""
+    extra = " · ".join(part for part in (bike, plate) if part)
+    tel = kenya_msisdn(phone)
+    call = f"+{tel}" if tel else phone
+    return f"""
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 18px;background:#111;color:#fff;border-radius:12px">
+        <tr><td style="padding:16px 18px">
+          <p style="margin:0;font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:#c8c8c8">Your rider</p>
+          <p style="margin:6px 0 0;font-size:20px;font-weight:800">{_esc(name or "Nizu rider")}</p>
+          <p style="margin:6px 0 0;font-size:15px">{_esc(phone)}{(' · ' + _esc(extra)) if extra else ''}</p>
+          <p style="margin:10px 0 0"><a href="tel:{_esc(call)}" style="color:#fff;font-weight:700">Call the rider</a></p>
+        </td></tr>
+      </table>
+    """
+
+
+def shop_email_html(kind: str, name: str, extra_html: str = "", hero: str = "", show_arrivals: bool | None = None) -> tuple[str, str]:
     copy = EMAIL[kind]
     first = (name or "there").split(" ")[0]
     shop = shop_public_url()
+    if show_arrivals is None:
+        show_arrivals = kind in {"arrivals", "discount", "reminder"}
+    hero_url = hero or (BANNER if show_arrivals else "")
     text = (
         f"Hi {first},\n\n{copy['lead']}\n\n"
-        f"{SHOP_LINE}. {CARE}\n{shop}\n\n"
-        "This season jerseys KES 1,400 · last season and retro KES 500."
+        f"{SHOP_LINE}. {CARE}\n{shop}\n"
+    )
+    arrivals = (
+        f"<p style='margin:18px 0 8px;font-size:13px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#667085'>New arrivals</p>{_arrivals_table()}"
+        if show_arrivals
+        else ""
     )
     html = f"""
     <div style="margin:0;padding:0;background:#f5f5f5">
@@ -164,13 +330,12 @@ def shop_email_html(kind: str, name: str, extra_html: str = "") -> tuple[str, st
         <tr><td align="center" style="padding:24px 12px">
           <table role="presentation" width="560" cellpadding="0" cellspacing="0" style="max-width:560px;width:100%;background:#fff;border-radius:16px;overflow:hidden;font-family:Inter,Arial,sans-serif;color:#111">
             <tr><td style="background:#111;color:#fff;padding:18px 24px;font-weight:800;letter-spacing:.08em;text-transform:uppercase">Nizu's Fashion</td></tr>
-            <tr><td style="padding:0"><img src="{BANNER}" alt="Nizu's Fashion kits" width="560" style="display:block;width:100%;height:auto"></td></tr>
+            {_hero_html(hero_url, copy["title"])}
             <tr><td style="padding:24px">
               <h1 style="margin:0 0 8px;font-size:26px">{_esc(copy['title'])}</h1>
               <p style="margin:0 0 14px;font-size:15px;line-height:1.55">Hi {_esc(first)}, {_esc(copy['lead'])}</p>
               {extra_html}
-              <p style="margin:18px 0 8px;font-size:13px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#667085">New arrivals</p>
-              {_arrivals_table()}
+              {arrivals}
               <p style="margin:22px 0 0">
                 <a href="{_esc(shop)}" style="display:inline-block;background:#111;color:#fff;padding:12px 18px;border-radius:999px;text-decoration:none;font-weight:700">Shop kits</a>
               </p>
@@ -184,44 +349,80 @@ def shop_email_html(kind: str, name: str, extra_html: str = "") -> tuple[str, st
     return text, html
 
 
+def _hero_from_items(items) -> str:
+    for row in _item_rows(items):
+        if row.get("image"):
+            return row["image"]
+    return BANNER
+
+
 def notify_paid_order(payload: dict) -> dict:
     phone = str(payload.get("phone") or "")
     email = str(payload.get("email") or "").strip().lower()
     name = str(payload.get("name") or "").strip()[:80]
     order_id = str(payload.get("orderId") or payload.get("order_id") or "").strip()
-    total = payload.get("total")
-    items = payload.get("items") or []
     msisdn = kenya_msisdn(phone)
     if not msisdn and not (email and valid_email(email)):
         return {"ok": False, "error": "Add a Kenyan mobile or email for the receipt."}
-    stamp_key = msisdn or email
+    stamp_key = f"pay:{msisdn or email}:{order_id}"
     now = time.time()
     if stamp_key and now - _LAST_ORDER.get(stamp_key, 0) < 20:
         return {"ok": True, "sms": False, "email": False, "skipped": True}
     _LAST_ORDER[stamp_key] = now
-    first = remember_shopper(name, email, phone, order_id)
-    lines = []
-    if order_id:
-        lines.append(f"Order {order_id}")
-    if total not in (None, ""):
-        try:
-            lines.append(f"Total KES {int(round(float(total))):,}".replace(",", ","))
-        except (TypeError, ValueError):
-            pass
-    if isinstance(items, list):
-        for row in items[:6]:
-            lines.append(str(row))
-    extra = "".join(f"<p style='margin:0 0 6px;font-size:14px'>{_esc(line)}</p>" for line in lines)
+    remember_shopper(name, email, phone, order_id)
+    extra = _order_details_html(payload)
+    hero = _email_img(str(payload.get("image") or "")) or _hero_from_items(payload.get("items"))
     sms_ok = False
+    sms_error = ""
     if msisdn:
-        sms_ok = send_sms(msisdn, SMS["thanks"].format(order_id=order_id or "Nizu", shop=SHOP_LINE, care=CARE))
-        if first:
-            send_sms(msisdn, SMS["welcome"])
+        sms_ok = send_sms(msisdn, SMS["thanks"].format(order_id=order_id or "Nizu", shop=SHOP_LINE))
+        if not sms_ok:
+            sms_error = "Africa's Talking did not deliver the SMS. Check credits and that the live SMS product is on."
     mail_ok = False
     if email and valid_email(email):
-        text, html = shop_email_html("thanks", name, extra)
-        mail_ok = send_email(email, EMAIL["thanks"]["subject"], text, html)
-    return {"ok": True, "sms": sms_ok, "email": mail_ok}
+        text, html = shop_email_html("thanks", name, extra, hero=hero, show_arrivals=False)
+        mail_ok = send_email(email, EMAIL["thanks"]["subject"] + (f" · {order_id}" if order_id else ""), text, html)
+    return {"ok": True, "sms": sms_ok, "email": mail_ok, "smsError": sms_error}
+
+
+def notify_dispatch(payload: dict) -> dict:
+    phone = str(payload.get("phone") or "")
+    email = str(payload.get("email") or "").strip().lower()
+    name = str(payload.get("name") or "").strip()[:80]
+    order_id = str(payload.get("orderId") or payload.get("order_id") or "").strip()
+    pickup = str(payload.get("mode") or "") == "pickup"
+    msisdn = kenya_msisdn(phone)
+    if not msisdn and not (email and valid_email(email)):
+        return {"ok": False, "error": "This order has no Kenyan mobile or email."}
+    rider = payload.get("rider") if isinstance(payload.get("rider"), dict) else {}
+    rider_name = str(rider.get("name") or "our rider")
+    rider_phone = pretty_kenya(str(rider.get("phone") or "")) or str(rider.get("phone") or "")
+    bike = " · ".join(part for part in (str(rider.get("bike") or ""), str(rider.get("plate") or "")) if part)
+    kind = "ready" if pickup else "dispatch"
+    extra = (_rider_html(payload) if not pickup else "") + _order_details_html(payload)
+    hero = _email_img(str(payload.get("image") or "")) or _hero_from_items(payload.get("items"))
+    sms_ok = False
+    if msisdn:
+        if pickup:
+            sms_ok = send_sms(msisdn, SMS["ready"].format(order_id=order_id or "Nizu", care=CARE))
+        else:
+            sms_ok = send_sms(
+                msisdn,
+                SMS["dispatch"].format(
+                    order_id=order_id or "Nizu",
+                    rider=rider_name,
+                    phone=rider_phone,
+                    bike=f" · {bike}" if bike else "",
+                    shop=SHOP_LINE,
+                ),
+            )
+    mail_ok = False
+    if email and valid_email(email):
+        text, html = shop_email_html(kind, name, extra, hero=hero, show_arrivals=False)
+        if not pickup and rider_name:
+            text += f"\nRider {rider_name} {rider_phone} {bike}\n"
+        mail_ok = send_email(email, EMAIL[kind]["subject"] + (f" · {order_id}" if order_id else ""), text, html)
+    return {"ok": True, "sms": sms_ok, "email": mail_ok, "kind": kind}
 
 
 def _audience() -> list[dict]:
@@ -270,7 +471,7 @@ def broadcast(kind: str) -> dict:
                 sms_n += 1
         if email and valid_email(email) and email not in seen_mail:
             seen_mail.add(email)
-            text, html = shop_email_html(kind, person.get("name") or "")
+            text, html = shop_email_html(kind, person.get("name") or "", show_arrivals=True)
             if send_email(email, EMAIL[kind]["subject"], text, html):
                 mail_n += 1
     return {"ok": True, "kind": kind, "sms": sms_n, "email": mail_n, "audience": len(audience)}

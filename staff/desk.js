@@ -1280,13 +1280,27 @@ function dispatchOrder() {
   }
   order.deskStatus = delivery ? "dispatched" : "ready";
   order.dispatchedAt = new Date().toISOString();
-  const smsOk = delivery ? sendDispatchSms(order) : false;
   saveOrders();
   goPanel("archives");
   renderDrawer();
+  void sendDispatchNotice(order, delivery);
+}
+async function sendDispatchNotice(order, delivery) {
+  const data = typeof notifyDispatch === "function" ? await notifyDispatch(order) : null;
+  if (data?.sms && data?.email) {
+    toast(delivery ? `Dispatched · SMS and email sent to the customer` : "Ready · SMS and email sent");
+    return;
+  }
+  if (data?.email) {
+    toast(delivery ? "Dispatched · email sent. SMS did not go through." : "Ready · email sent. SMS did not go through.");
+    return;
+  }
+  if (data?.sms) {
+    toast(delivery ? "Dispatched · SMS sent" : "Ready · SMS sent");
+    return;
+  }
   if (!delivery) toast("Ready for pickup");
-  else if (smsOk) toast(`Dispatched · SMS sent to ${prettyPhone(order.phone)}`);
-  else toast(`Dispatched with ${order.rider.name}. Add a customer phone to SMS.`);
+  else toast(`Dispatched with ${order.rider?.name || "the rider"}`);
 }
 
 function jerseyClubs() {

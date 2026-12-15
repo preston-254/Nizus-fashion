@@ -12,6 +12,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from datetime import datetime
 from pathlib import Path
 
 from auth_store import (
@@ -39,7 +40,7 @@ from auth_store import (
     verify_google_token,
     verify_password,
 )
-from notify import broadcast, notify_paid_order
+from notify import broadcast, notify_dispatch, notify_paid_order
 
 ROOT = Path(__file__).resolve().parent
 os.chdir(ROOT)
@@ -382,6 +383,10 @@ class ShopHandler(SimpleHTTPRequestHandler):
         result = notify_paid_order(body or {})
         return self._json(result, 200 if result.get("ok") else 400)
 
+    def _notify_dispatch(self, body: dict) -> None:
+        result = notify_dispatch(body or {})
+        return self._json(result, 200 if result.get("ok") else 400)
+
     def _admin_broadcast(self, body: dict) -> None:
         if not self._require_admin():
             return
@@ -454,6 +459,8 @@ class ShopHandler(SimpleHTTPRequestHandler):
             return self._auth_profile(body)
         if path == "/api/notify/order":
             return self._notify_order(body)
+        if path == "/api/notify/dispatch":
+            return self._notify_dispatch(body)
         if path == "/api/admin/broadcast":
             return self._admin_broadcast(body)
         if path == "/api/admin/login":

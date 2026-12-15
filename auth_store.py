@@ -727,11 +727,55 @@ def send_email(to_email: str, subject: str, text: str, html: str) -> bool:
         return False
 
 
+def _at_post(url: str, fields: dict) -> tuple[int, str]:
+    body = urllib.parse.urlencode(fields).encode("utf-8")
+    req = urllib.request.Request(url, data=body, method="POST")
+    req.add_header("Accept", "application/json")
+    req.add_header("Content-Type", "application/x-www-form-urlencoded")
+    req.add_header("apiKey", env("AT_API_KEY"))
+    ctx = ssl.create_default_context()
+    try:
+        with urllib.request.urlopen(req, timeout=20, context=ctx) as res:
+            return res.status, res.read().decode("utf-8", "replace")
+    except urllib.error.HTTPError as err:
+        raw = err.read().decode("utf-8", "replace") if err.fp else ""
+        return int(err.code), raw
+
+
+def _at_ok(status: int, raw: str) -> tuple[bool, str]:
+    data = {}
+    try:
+        if raw.strip().startswith("{"):
+            data = json.loads(raw)
+    except json.JSONDecodeError:
+        data = {}
+    info = data.get("SMSMessageData") or {}
+    recipients = info.get("Recipients") or []
+    labels = [str(row.get("status") or "") for row in recipients]
+    note = str(info.get("Message") or "")[:160]
+    joined = ",".join(labels) or "none"
+    bad = {
+        "insufficientbalance",
+        "invalidsenderid",
+        "invalidphonenumber",
+        "userinblacklist",
+        "donotdisturbrejected",
+        "couldnotroute",
+        "rejected",
+        "failed",
+    }
+    lowered = [label.lower().replace(" ", "") for label in labels]
+    if any(label in bad for label in lowered):
+        return False, f"http={status} status={joined} {note}".strip()
+    ok = status < 300 and (not labels or any("success" in label or label in {"sent", "queued", "processed"} for label in lowered))
+    return ok, f"http={status} status={joined} {note}".strip()
+
+
 def send_sms(phone: str, message: str) -> bool:
     msisdn = kenya_msisdn(phone)
     if not msisdn:
+        print("[sms] skipped — no Kenyan mobile on the order", flush=True)
         return False
-    to_plus = f"+{msisdn}"
     try:
         if env("AT_USERNAME") and env("AT_API_KEY"):
             sandbox = env("AT_USERNAME").lower() == "sandbox"
@@ -742,41 +786,25 @@ def send_sms(phone: str, message: str) -> bool:
             )
             fields = {
                 "username": env("AT_USERNAME"),
-                "to": to_plus,
+                "to": f"+{msisdn}",
                 "message": message,
+                "bulkSMSMode": "1",
             }
             if env("AT_SENDER"):
                 fields["from"] = env("AT_SENDER")
-            body = urllib.parse.urlencode(fields).encode("utf-8")
-            req = urllib.request.Request(url, data=body, method="POST")
-            req.add_header("Accept", "application/json")
-            req.add_header("Content-Type", "application/x-www-form-urlencoded")
-            req.add_header("apiKey", env("AT_API_KEY"))
-            ctx = ssl.create_default_context()
-            try:
-                with urllib.request.urlopen(req, timeout=20, context=ctx) as res:
-                    ok = res.status < 300
-                    print(f"[sms] {'sent' if ok else 'failed'} to customer phone", flush=True)
-                    return ok
-            except urllib.error.HTTPError:
-                if "from" in fields:
-                    fields.pop("from", None)
-                    body = urllib.parse.urlencode(fields).encode("utf-8")
-                    req = urllib.request.Request(url, data=body, method="POST")
-                    req.add_header("Accept", "application/json")
-                    req.add_header("Content-Type", "application/x-www-form-urlencoded")
-                    req.add_header("apiKey", env("AT_API_KEY"))
-                    with urllib.request.urlopen(req, timeout=20, context=ctx) as res:
-                        ok = res.status < 300
-                        print(f"[sms] {'sent' if ok else 'failed'} to customer phone", flush=True)
-                        return ok
-                print("[sms] failed", flush=True)
-                return False
+            status, raw = _at_post(url, fields)
+            ok, detail = _at_ok(status, raw)
+            if not ok and "from" in fields:
+                fields.pop("from", None)
+                status, raw = _at_post(url, fields)
+                ok, detail = _at_ok(status, raw)
+            print(f"[sms] {'sent' if ok else 'failed'} {detail}", flush=True)
+            return ok
         if env("TWILIO_ACCOUNT_SID") and env("TWILIO_AUTH_TOKEN") and env("TWILIO_FROM"):
             sid = env("TWILIO_ACCOUNT_SID")
             url = f"https://api.twilio.com/2010-04-01/Accounts/{sid}/Messages.json"
             body = urllib.parse.urlencode(
-                {"To": to_plus, "From": env("TWILIO_FROM"), "Body": message}
+                {"To": f"+{msisdn}", "From": env("TWILIO_FROM"), "Body": message}
             ).encode("utf-8")
             req = urllib.request.Request(url, data=body, method="POST")
             token = f"{sid}:{env('TWILIO_AUTH_TOKEN')}"

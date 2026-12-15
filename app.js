@@ -3272,6 +3272,8 @@ function addConfiguredKit(opts = {}) {
     title: gift ? `Gift card · ${money(product.price)}` : product.name,
     team: product.team,
     size: gift ? "—" : sheet.size,
+    colorId: color.id,
+    season: product.season,
     colorLabel: gift ? "Gift card" : (sheet.fromCustomizer ? "Custom mix" : color.label),
     gender: sheet.gender,
     age: sheet.age,
@@ -3372,18 +3374,37 @@ function flyKitToBag(fromEl, done) {
   else setTimeout(end, 820);
 }
 
+function publicShopImage(path) {
+  const clean = String(path || "").replace(/^\.\.\//, "").split("?")[0].replace(/\\/g, "/");
+  if (!clean) return "";
+  const png = clean.replace(/\.webp$/i, ".png");
+  if (/^https?:/i.test(png)) return png;
+  return `https://raw.githubusercontent.com/preston-254/Nizus-fashion/main/${png.replace(/^\//, "")}`;
+}
+function cartItemImage(item) {
+  const product = findProduct(item.productId);
+  if (!product) return publicShopImage(item.image);
+  const season = item.season || product.season || CURRENT_SEASON;
+  const slot = item.colorId || "home";
+  const record = photoRecord(product, season, slot, "front");
+  const src = (record?.src && !isInventedFile(record.src)) ? record.src : product.image;
+  return publicShopImage(src);
+}
 function addToBag(item, quiet) {
   const letters = lettersOf(item.printName);
   const digits = digitsOf(item.number);
   const print = printCost(item.printName, item.number);
   const badgePrice = item.badgePrice || 0;
-  const kitPrice = item.kitPrice || findProduct(item.productId)?.price || BASE_PRICE;
+  const product = findProduct(item.productId);
+  const kitPrice = item.kitPrice || product?.price || BASE_PRICE;
   const line = {
     id: `${item.productId}-${item.size}-${item.printName}-${item.number}-${Date.now()}`,
     productId: item.productId,
     title: item.title,
     team: item.team,
     size: item.size,
+    colorId: item.colorId || "",
+    season: item.season || product?.season || "",
     colorLabel: item.colorLabel,
     gender: item.gender,
     age: item.age,
@@ -3444,6 +3465,8 @@ function addSuggested(productId) {
     title: product.name,
     team: product.team,
     size: source?.size || "M",
+    colorId: color.id,
+    season: product.season,
     colorLabel: color.label,
     gender: source?.gender || state.design.gender,
     age: source?.age || state.design.age,
@@ -4112,7 +4135,7 @@ function savePaidOrder(pay) {
     at: new Date().toISOString(),
     email: state.account?.email || "",
     name: state.checkout.name || state.account?.name || "",
-    phone: state.checkout.phone,
+    phone: prettyPhone(kenyaPhone(state.checkout.phone || state.account?.phone || "")),
     pay: pay.method,
     payRef: pay.ref,
     payHint: pay.hint,
@@ -4138,6 +4161,10 @@ function savePaidOrder(pay) {
       printName: item.printName || "",
       number: item.number || "",
       badge: item.badgeIds?.length ? item.badgeIds.map((id) => badgeById(id).name).join(" + ") : (item.badgeId && item.badgeId !== "none" ? badgeById(item.badgeId).name : ""),
+      productId: item.productId,
+      colorId: item.colorId || "",
+      season: item.season || "",
+      image: cartItemImage(item),
     })),
   };
   state.orders.unshift(order);
@@ -5258,23 +5285,57 @@ function finishGiftPayment(pay) {
   void notifyPaidOrder(order);
   setView("account");
 }
+function orderNotifyPayload(order, extra = {}) {
+  const items = (order.items || []).slice(0, 8).map((item) => ({
+    title: item.title,
+    qty: item.qty,
+    size: item.size,
+    price: item.price,
+    printName: item.printName || "",
+    number: item.number || "",
+    badge: item.badge || "",
+    image: item.image || cartItemImage(item),
+  }));
+  return {
+    orderId: order.id,
+    name: order.name || state.account?.name || "",
+    email: order.email || state.account?.email || "",
+    phone: order.phone || state.checkout?.phone || state.account?.phone || "",
+    pay: order.pay || "",
+    bag: order.bag,
+    delivery: order.delivery,
+    total: order.total,
+    drop: order.drop?.address || order.drop?.label || "",
+    mode: order.drop?.mode || "",
+    image: items[0]?.image || "",
+    items,
+    ...extra,
+  };
+}
 async function notifyPaidOrder(order) {
   if (!order) return;
   try {
     await fetchPayConfig();
-    await payFetch("/api/notify/order", {
+    const data = await payFetch("/api/notify/order", {
       method: "POST",
       timeout: 25000,
-      body: {
-        orderId: order.id,
-        name: order.name || state.account?.name || "",
-        email: order.email || state.account?.email || "",
-        phone: order.phone || state.checkout?.phone || state.account?.phone || "",
-        total: order.total,
-        items: (order.items || []).slice(0, 6).map((item) => `${item.qty}× ${item.title}`),
-      },
+      body: orderNotifyPayload(order),
     });
+    if (data?.email && !data?.sms) toast(data.smsError || "Email sent. SMS did not reach the phone — check Africa's Talking credits.");
   } catch { /* checkout already succeeded */ }
+}
+async function notifyDispatch(order) {
+  if (!order) return { ok: false };
+  try {
+    await fetchPayConfig();
+    return await payFetch("/api/notify/dispatch", {
+      method: "POST",
+      timeout: 25000,
+      body: orderNotifyPayload(order, { rider: order.rider || {} }),
+    });
+  } catch {
+    return { ok: false };
+  }
 }
 function finishPayment(pay) {
   clearTimeout(mpesaTimer);
@@ -5752,6 +5813,8 @@ function bind() {
         title: gift ? `Gift card · ${money(product.price)}` : product.name,
         team: product.team,
         size: gift || product.kind === "ball" ? "—" : ($("[data-card-size]", card)?.value || (product.kind === "shoes" ? "42" : "M")),
+        colorId: color.id,
+        season: product.season,
         colorLabel: gift ? "Gift card" : color.label,
         gender: state.design.gender,
         age: state.design.age,
@@ -5776,6 +5839,8 @@ function bind() {
         title: product.name,
         team: product.team,
         size: $("[data-card-size]", card)?.value || "M",
+        colorId: color.id,
+        season: product.season,
         colorLabel: color.label,
         gender: state.design.gender,
         age: state.design.age,
