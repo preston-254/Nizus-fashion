@@ -5,6 +5,7 @@ data/*.db-wal
 data/*.db-shm
 data/public_url.txt
 data/discounts.json
+data/payments.json
 __pycache__/
 *.pyc
 *.pyo

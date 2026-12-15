@@ -34,6 +34,7 @@ from auth_store import (
     session_cookie,
     set_favorites,
     set_marketing,
+    shop_public_url,
     storage_label,
     unsubscribe_email,
     update_profile,
@@ -68,29 +69,81 @@ def load_env() -> dict[str, str]:
 
 ENV = load_env()
 bind_env(ENV)
+PAY_PATH = ROOT / "data" / "payments.json"
 PAYMENTS: dict[str, dict] = {}
 TOKEN_CACHE = {"daraja": ("", 0.0)}
 CORS_HEADERS = "Content-Type, Authorization"
+PAY_LOCK = threading.Lock()
 
 
 def env(key: str, default: str = "") -> str:
     return str(ENV.get(key) or os.environ.get(key) or default).strip()
 
 
+def intasend_secret() -> str:
+    return env("INTASEND_SECRET_KEY") or env("INTASEND_LIVE_SECRET_KEY")
+
+
+def intasend_public() -> str:
+    return env("INTASEND_PUBLIC_KEY") or env("INTASEND_LIVE_PUBLIC_KEY")
+
+
 def intasend_live() -> bool:
+    secret = intasend_secret()
+    if "_live_" in secret:
+        return True
+    if "_test_" in secret:
+        return False
     return env("INTASEND_LIVE", "false").lower() in {"1", "true", "yes", "live"}
 
 
 def intasend_base() -> str:
-    return "https://payment.intasend.com/api/v1" if intasend_live() else "https://sandbox.intasend.com/api/v1"
+    return "https://api.intasend.com/api/v1"
+
+
+def daraja_live() -> bool:
+    return env("MPESA_ENV", "sandbox").lower() in {"1", "true", "yes", "live"}
 
 
 def daraja_base() -> str:
-    return (
-        "https://api.safaricom.co.ke"
-        if env("MPESA_ENV", "sandbox").lower() == "live"
-        else "https://sandbox.safaricom.co.ke"
-    )
+    return "https://api.safaricom.co.ke" if daraja_live() else "https://sandbox.safaricom.co.ke"
+
+
+def daraja_ready() -> bool:
+    return all(env(k) for k in ("MPESA_CONSUMER_KEY", "MPESA_CONSUMER_SECRET", "MPESA_SHORTCODE", "MPESA_PASSKEY"))
+
+
+def mpesa_callback_url() -> str:
+    return (env("MPESA_CALLBACK_URL") or f"{shop_public_url()}/api/pay/mpesa/callback").rstrip("/")
+
+
+def load_payments() -> None:
+    if not PAY_PATH.exists():
+        return
+    try:
+        data = json.loads(PAY_PATH.read_text(encoding="utf-8"))
+        if isinstance(data, dict):
+            PAYMENTS.update({str(key): value for key, value in data.items() if isinstance(value, dict)})
+    except (OSError, json.JSONDecodeError):
+        pass
+
+
+def save_payments() -> None:
+    PAY_PATH.parent.mkdir(parents=True, exist_ok=True)
+    PAY_PATH.write_text(json.dumps(PAYMENTS, indent=2), encoding="utf-8")
+
+
+def pay_error(result: dict) -> str:
+    detail = result.get("detail")
+    if isinstance(detail, str) and detail.strip():
+        return detail.strip()
+    errors = result.get("errors")
+    if isinstance(errors, list) and errors:
+        first = errors[0]
+        if isinstance(first, dict):
+            return str(first.get("detail") or first.get("message") or first)
+        return str(first)
+    return str(result.get("errorMessage") or result.get("CustomerMessage") or result.get("error") or "M-Pesa prompt failed.")
 
 
 def http_json(url: str, payload: dict | None = None, headers: dict | None = None, method: str = "POST") -> dict:
@@ -127,11 +180,12 @@ def kenya_msisdn(value: str) -> str:
 
 
 def pay_config() -> dict:
-    public = env("INTASEND_PUBLIC_KEY")
-    secret = env("INTASEND_SECRET_KEY")
-    daraja = all(env(k) for k in ("MPESA_CONSUMER_KEY", "MPESA_CONSUMER_SECRET", "MPESA_SHORTCODE", "MPESA_PASSKEY"))
+    public = intasend_public()
+    secret = intasend_secret()
+    daraja = daraja_ready()
+    live = bool((secret and intasend_live()) or (daraja and daraja_live()))
     return {
-        "live": bool(secret or daraja),
+        "live": live,
         "provider": "intasend" if secret else ("daraja" if daraja else "sandbox"),
         "mpesa": bool(secret or daraja),
         "card": bool(secret and public),
@@ -163,8 +217,10 @@ def daraja_token() -> str:
 
 
 def remember(ref: str, row: dict) -> dict:
-    PAYMENTS[ref] = {**PAYMENTS.get(ref, {}), **row, "ref": ref, "updated": datetime.utcnow().isoformat() + "Z"}
-    return PAYMENTS[ref]
+    with PAY_LOCK:
+        PAYMENTS[ref] = {**PAYMENTS.get(ref, {}), **row, "ref": ref, "updated": datetime.utcnow().isoformat() + "Z"}
+        save_payments()
+        return PAYMENTS[ref]
 
 
 def start_stk(body: dict) -> dict:
@@ -177,35 +233,54 @@ def start_stk(body: dict) -> dict:
         return {"ok": False, "error": "Use a Kenyan M-Pesa number."}
     cfg = pay_config()
     remember(ref, {"status": "pending", "method": "mpesa", "amount": amount, "phone": phone})
-    if env("INTASEND_SECRET_KEY"):
+    secret = intasend_secret()
+    if secret:
+        payload = {
+            "amount": amount,
+            "phone_number": phone,
+            "api_ref": ref,
+            "narrative": "Nizu's Fashion",
+        }
+        wallet = env("INTASEND_WALLET_ID")
+        if wallet:
+            payload["wallet_id"] = wallet
         result = http_json(
             f"{intasend_base()}/payment/mpesa-stk-push/",
-            {"amount": amount, "phone_number": phone, "api_ref": ref, "narrative": "Nizu's Fashion"},
-            {"Authorization": f"Bearer {env('INTASEND_SECRET_KEY')}"},
+            payload,
+            {"Authorization": f"Bearer {secret}"},
         )
         invoice = result.get("invoice") or {}
-        if result.get("_status", 200) >= 400 and not invoice:
+        if result.get("_status", 200) >= 400 and not invoice.get("invoice_id"):
             remember(ref, {"status": "failed", "raw": result})
-            return {"ok": False, "error": result.get("detail") or result.get("error") or "M-Pesa prompt failed.", "ref": ref}
-        remember(ref, {"status": "pending", "invoice": invoice.get("invoice_id") or result.get("id"), "raw": result})
-        return {"ok": True, "ref": ref, "provider": "intasend", "live": True}
+            print(f"[stk] intasend failed {phone[-4:]} KES {amount}: {pay_error(result)}", flush=True)
+            return {"ok": False, "error": pay_error(result), "ref": ref, "live": intasend_live()}
+        remember(ref, {"status": "pending", "invoice": invoice.get("invoice_id") or result.get("id"), "provider": "intasend", "raw": result})
+        print(f"[stk] intasend prompt {phone[-4:]} KES {amount} ref {ref} live={intasend_live()}", flush=True)
+        return {"ok": True, "ref": ref, "provider": "intasend", "live": intasend_live(), "invoice": invoice.get("invoice_id")}
     if cfg["provider"] == "daraja":
-        token = daraja_token()
+        try:
+            token = daraja_token()
+        except Exception as err:
+            remember(ref, {"status": "failed", "raw": {"error": str(err)}})
+            return {"ok": False, "error": "Safaricom would not issue a Daraja token. Check the live consumer key and secret.", "ref": ref}
+        if not token:
+            return {"ok": False, "error": "Safaricom would not issue a Daraja token.", "ref": ref}
         short = env("MPESA_SHORTCODE")
         stamp = datetime.now().strftime("%Y%m%d%H%M%S")
         password = base64.b64encode(f"{short}{env('MPESA_PASSKEY')}{stamp}".encode("utf-8")).decode("ascii")
+        kind = env("MPESA_TRANSACTION_TYPE") or "CustomerPayBillOnline"
         result = http_json(
             f"{daraja_base()}/mpesa/stkpush/v1/processrequest",
             {
                 "BusinessShortCode": short,
                 "Password": password,
                 "Timestamp": stamp,
-                "TransactionType": "CustomerPayBillOnline",
+                "TransactionType": kind,
                 "Amount": amount,
                 "PartyA": phone,
                 "PartyB": short,
                 "PhoneNumber": phone,
-                "CallBackURL": env("MPESA_CALLBACK_URL") or "https://mydummyurl.com/callback",
+                "CallBackURL": mpesa_callback_url(),
                 "AccountReference": ref,
                 "TransactionDesc": "Nizu Fashion",
             },
@@ -213,10 +288,17 @@ def start_stk(body: dict) -> dict:
         )
         if str(result.get("ResponseCode", "1")) not in {"0", "00"}:
             remember(ref, {"status": "failed", "raw": result})
-            return {"ok": False, "error": result.get("errorMessage") or result.get("CustomerMessage") or "STK push failed.", "ref": ref}
-        remember(ref, {"status": "pending", "checkout": result.get("CheckoutRequestID"), "raw": result})
-        return {"ok": True, "ref": ref, "provider": "daraja", "live": True, "checkout": result.get("CheckoutRequestID")}
-    return {"ok": False, "error": "Add IntaSend or Daraja keys in .env to send a real STK prompt.", "ref": ref, "sandbox": True}
+            print(f"[stk] daraja failed {phone[-4:]} KES {amount}: {pay_error(result)}", flush=True)
+            return {"ok": False, "error": pay_error(result), "ref": ref, "live": daraja_live()}
+        remember(ref, {"status": "pending", "checkout": result.get("CheckoutRequestID"), "provider": "daraja", "raw": result})
+        print(f"[stk] daraja prompt {phone[-4:]} KES {amount} ref {ref} live={daraja_live()}", flush=True)
+        return {"ok": True, "ref": ref, "provider": "daraja", "live": daraja_live(), "checkout": result.get("CheckoutRequestID")}
+    return {
+        "ok": False,
+        "error": "Add live IntaSend keys (ISSecretKey_live_…) to .env, or live Daraja till keys, then restart python server.py.",
+        "ref": ref,
+        "sandbox": True,
+    }
 
 
 def start_card(body: dict) -> dict:
@@ -226,8 +308,8 @@ def start_card(body: dict) -> dict:
     ref = str(body.get("reference") or f"CD{int(time.time())}")[:12]
     if amount < 1:
         return {"ok": False, "error": "Amount must be at least KES 1."}
-    secret = env("INTASEND_SECRET_KEY")
-    public = env("INTASEND_PUBLIC_KEY")
+    secret = intasend_secret()
+    public = intasend_public()
     if not secret or not public:
         return {"ok": False, "error": "Add INTASEND_PUBLIC_KEY and INTASEND_SECRET_KEY in .env for card payments.", "sandbox": True, "ref": ref}
     first, _, last = name.partition(" ")
@@ -253,22 +335,69 @@ def start_card(body: dict) -> dict:
     return {"ok": True, "ref": ref, "url": url, "live": True, "provider": "intasend"}
 
 
+def apply_invoice_state(ref: str, result: dict) -> dict:
+    state = str((result.get("invoice") or result).get("state") or result.get("status") or "").upper()
+    if state in {"COMPLETE", "COMPLETED", "PAID", "SUCCESS"}:
+        return remember(ref, {"status": "paid", "raw": result})
+    if state in {"FAILED", "CANCELLED", "CANCELED"}:
+        return remember(ref, {"status": "failed", "raw": result})
+    return PAYMENTS.get(ref) or {"ref": ref, "status": "pending"}
+
+
+def daraja_query(checkout: str) -> dict:
+    token = daraja_token()
+    short = env("MPESA_SHORTCODE")
+    stamp = datetime.now().strftime("%Y%m%d%H%M%S")
+    password = base64.b64encode(f"{short}{env('MPESA_PASSKEY')}{stamp}".encode("utf-8")).decode("ascii")
+    return http_json(
+        f"{daraja_base()}/mpesa/stkpushquery/v1/query",
+        {
+            "BusinessShortCode": short,
+            "Password": password,
+            "Timestamp": stamp,
+            "CheckoutRequestID": checkout,
+        },
+        {"Authorization": f"Bearer {token}"},
+    )
+
+
 def pay_status(ref: str) -> dict:
     row = PAYMENTS.get(ref) or {"ref": ref, "status": "unknown"}
-    secret = env("INTASEND_SECRET_KEY")
+    secret = intasend_secret()
     invoice = row.get("invoice")
-    if secret and invoice:
+    if secret and invoice and row.get("status") == "pending":
         result = http_json(
             f"{intasend_base()}/payment/status/",
             {"invoice_id": invoice},
             {"Authorization": f"Bearer {secret}"},
         )
-        state = str((result.get("invoice") or result).get("state") or result.get("status") or "").upper()
-        if state in {"COMPLETE", "COMPLETED", "PAID", "SUCCESS"}:
-            remember(ref, {"status": "paid", "raw": result})
-        elif state in {"FAILED", "CANCELLED", "CANCELED"}:
-            remember(ref, {"status": "failed", "raw": result})
+        return apply_invoice_state(ref, result)
+    checkout = row.get("checkout")
+    if checkout and daraja_ready() and row.get("status") == "pending":
+        try:
+            result = daraja_query(checkout)
+        except Exception as err:
+            return {**row, "error": str(err)}
+        code = str(result.get("ResultCode", result.get("errorCode", "")))
+        if code in {"0", "00"}:
+            return remember(ref, {"status": "paid", "raw": result})
+        if code and code not in {"", "4999", "1037"}:
+            return remember(ref, {"status": "failed", "raw": result})
     return PAYMENTS.get(ref) or row
+
+
+def mark_intasend_webhook(body: dict) -> dict:
+    invoice = body.get("invoice") if isinstance(body.get("invoice"), dict) else body
+    ref = str(invoice.get("api_ref") or body.get("api_ref") or "")[:12]
+    invoice_id = str(invoice.get("invoice_id") or body.get("invoice_id") or "")
+    if not ref:
+        for key, row in PAYMENTS.items():
+            if str(row.get("invoice") or "") == invoice_id:
+                ref = key
+                break
+    if not ref:
+        ref = invoice_id or f"WH{int(time.time())}"[:12]
+    return apply_invoice_state(ref, body if body.get("invoice") else {"invoice": invoice})
 
 
 class ShopHandler(SimpleHTTPRequestHandler):
@@ -551,6 +680,9 @@ class ShopHandler(SimpleHTTPRequestHandler):
             if ref:
                 remember(ref, {"status": "paid" if code in {"0", "00"} else "failed", "raw": body})
             return self._json({"ok": True})
+        if path in {"/api/pay/intasend", "/api/pay/intasend/webhook"}:
+            mark_intasend_webhook(body or {})
+            return self._json({"ok": True})
         return self._json({"error": "Not found"}, 404)
 
 
@@ -586,10 +718,13 @@ class PayOnlyHandler(ShopHandler):
 
 def main() -> None:
     init_db()
+    load_payments()
     shop_port = int(env("SHOP_PORT") or "5500")
     pay_port = int(env("PAY_PORT") or "8787")
     cfg = pay_config()
     print(f"Payments: {'live' if cfg['live'] else 'sandbox'} · provider {cfg['provider']} · M-Pesa {cfg['mpesa']} · card {cfg['card']}", flush=True)
+    if not cfg["mpesa"]:
+        print("M-Pesa STK is off until live IntaSend keys or Daraja till keys are in .env.", flush=True)
     print(f"Auth DB {storage_label()} · admin {env('ADMIN_EMAIL', 'admin@nizusfashion.co.ke')} · Google {'on' if google_client_id() else 'off'}", flush=True)
     threading.Thread(target=serve, args=(pay_port, PayOnlyHandler, "Pay API"), daemon=True).start()
     try:

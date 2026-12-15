@@ -621,8 +621,8 @@ function openStk() {
       <button type="button" class="close-x" data-pay-close>×</button>
       <div class="stk-send">
         <span class="stk-pulse"></span>
-        <strong>STK push sent</strong>
-        <p>Ask the customer to enter PIN on ${prettyPhone(phone)}</p>
+        <strong>Sending M-Pesa prompt…</strong>
+        <p>Lipa na M-Pesa to ${prettyPhone(phone)} for ${money(tot.total)}</p>
       </div>
       <div class="stk" id="stk-ui">
         <div class="stk-phone">
@@ -638,13 +638,9 @@ function openStk() {
               <p class="stk-to">Lipa na M-PESA</p>
               <p class="stk-kind">Buy goods</p>
               <p class="stk-merchant">Nizu's Fashion</p>
-              <p class="stk-acc">Till · Shop B25, Tashmara Mall</p>
+              <p class="stk-acc">Enter PIN on the customer's phone</p>
               <strong class="stk-amt">${money(tot.total)}</strong>
-              <p class="stk-pin-label">Enter M-PESA PIN</p>
-              <div class="stk-dots" data-dots><i></i><i></i><i></i><i></i></div>
-              <div class="stk-keys" data-stk-keys>
-                ${[1, 2, 3, 4, 5, 6, 7, 8, 9, "⌫", 0, "OK"].map((key) => `<b data-stk-key="${key}" class="${key === "OK" ? "ok" : key === "⌫" ? "del" : ""}">${key}</b>`).join("")}
-              </div>
+              <p class="stk-pin-label" id="stk-wait">Waiting for PIN…</p>
               <button type="button" class="stk-cancel" data-pay-close>Cancel</button>
             </div>
           </div>
@@ -656,20 +652,56 @@ function openStk() {
         </div>
       </div>
     </div>`;
+  void sendTillStk(phone, tot.total);
 }
-function stkKey(key) {
-  if (key === "⌫" || key === "C") desk.stkPin = (desk.stkPin || "").slice(0, -1);
-  else if (key === "OK") {
-    if ((desk.stkPin || "").length < 4) return;
-    const ui = $("#stk-ui");
-    ui?.classList.add("is-paid");
-    window.setTimeout(() => {
-      completeSale("mpesa");
-      closePayStage();
-    }, 1100);
-    return;
-  } else if ((desk.stkPin || "").length < 4) desk.stkPin += String(key);
-  $$("[data-dots] i").forEach((dot, i) => dot.classList.toggle("on", i < (desk.stkPin || "").length));
+async function sendTillStk(phone, amount) {
+  const wait = $("#stk-wait");
+  try {
+    await fetchPayConfig();
+    const data = await payFetch("/api/pay/stk", {
+      method: "POST",
+      timeout: 25000,
+      body: { amount, phone, reference: `NZ${Date.now().toString().slice(-8)}` },
+    });
+    if (!data?.ok) {
+      toast(data?.error || "STK failed");
+      if (wait) wait.textContent = data?.error || "STK failed";
+      return;
+    }
+    if (wait) wait.textContent = `Prompt sent. PIN on ${prettyPhone(phone)}.`;
+    pollTillPaid(data.ref);
+  } catch {
+    toast("Cannot reach the shop server.");
+    if (wait) wait.textContent = "Cannot reach python server.py";
+  }
+}
+function pollTillPaid(ref) {
+  const started = Date.now();
+  const tick = async () => {
+    if ($("#pay-stage")?.hidden) return;
+    try {
+      const data = await payFetch(`/api/pay/status?ref=${encodeURIComponent(ref)}`);
+      if (data?.status === "paid") {
+        $("#stk-ui")?.classList.add("is-paid");
+        window.setTimeout(() => {
+          completeSale("mpesa");
+          closePayStage();
+        }, 900);
+        return;
+      }
+      if (data?.status === "failed") {
+        toast("Customer did not complete M-Pesa");
+        closePayStage();
+        return;
+      }
+    } catch { /* keep waiting */ }
+    if (Date.now() - started > 120000) {
+      toast("Still waiting for the PIN. Confirm on the phone.");
+      return;
+    }
+    window.setTimeout(tick, 2000);
+  };
+  window.setTimeout(tick, 1800);
 }
 function lineProduct(line) {
   const sku = state.stock.find((row) => row.id === line?.skuId);
@@ -1837,11 +1869,6 @@ function bindDesk() {
       closePayStage();
       return;
     }
-    const stkKeyBtn = target.closest("[data-stk-key]");
-    if (stkKeyBtn) {
-      stkKey(stkKeyBtn.dataset.stkKey);
-      return;
-    }
     if (target.closest("[data-pay-now]") || target.closest("[data-stk]") || target.closest("[data-tap]")) {
       startPay();
       return;
@@ -1984,12 +2011,7 @@ function bindDesk() {
     if (event.key === "Escape") {
       if (desk.customLine) closeTillCustom();
       else if (!$("#pay-stage")?.hidden) closePayStage();
-      return;
     }
-    if ($("#pay-stage")?.hidden || !$("#stk-ui") || event.target instanceof HTMLInputElement) return;
-    if (event.key === "Backspace") stkKey("⌫");
-    else if (event.key === "Enter") stkKey("OK");
-    else if (/^[0-9]$/.test(event.key)) stkKey(event.key);
   });
   window.addEventListener("hashchange", () => paint());
   window.addEventListener("storage", (event) => {

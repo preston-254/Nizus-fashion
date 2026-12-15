@@ -2682,7 +2682,9 @@ function paintGiftPayReady() {
   const pay = $("#gift-pay-now");
   const err = giftPayReady();
   const product = giftBuyProduct();
-  if (ready) ready.textContent = err || (state.payLive.live ? `Live ${state.payLive.provider} till · ${state.checkout.pay === "card" ? "Visa / Mastercard" : "M-Pesa STK"}` : "Sandbox till until IntaSend or Daraja keys are in .env");
+  if (ready) ready.textContent = err || (state.payLive.mpesa
+    ? `Live ${state.payLive.provider} · ${state.checkout.pay === "card" ? "Visa / Mastercard" : "M-Pesa STK on your phone"}`
+    : "M-Pesa STK needs live IntaSend or Daraja keys in .env");
   if (pay) {
     pay.disabled = Boolean(err);
     pay.textContent = product ? `Pay ${money(product.price)}` : "Pay";
@@ -4884,18 +4886,6 @@ function renderPayBox(phase, extra = {}) {
     <p class="fine" id="pay-err"></p>
     <button type="button" class="btn mpesa-go" data-pay-go>${mpesaLogo("mpesa-sm")} Send prompt</button>`;
 }
-function simulateMpesa(phone) {
-  clearTimeout(mpesaTimer);
-  mpesaTimer = window.setTimeout(() => {
-    if ($("#pay-box")?.hidden) return;
-    const stk = $("#pay-box .stk");
-    if (stk) stk.classList.add("is-paid");
-    mpesaTimer = window.setTimeout(() => {
-      if ($("#pay-box")?.hidden) return;
-      finishPayment({ method: "mpesa", ref: `NL${Date.now().toString().slice(-8)}`, hint: prettyPhone(phone) });
-    }, 900);
-  }, 5200);
-}
 function pollUntilPaid(ref, pay) {
   clearTimeout(payPollTimer);
   const started = Date.now();
@@ -4937,31 +4927,25 @@ async function startMpesaPrompt() {
     phone: prettyPhone(phone),
     message: `Prompt sent to ${prettyPhone(phone)}. Enter your M-Pesa PIN on the phone to pay ${money(amount)}.`,
   });
-  const live = Boolean(state.payLive.live && state.payLive.mpesa);
   try {
     const data = await payFetch("/api/pay/stk", {
       method: "POST",
+      timeout: 25000,
       body: { amount, phone, reference: `NZ${Date.now().toString().slice(-8)}` },
     });
-    if (data.ok) {
+    if (data?.ok) {
       state.payRef = data.ref;
       pollUntilPaid(data.ref, { method: "mpesa", hint: prettyPhone(phone) });
       return;
     }
-    if (live && !data.sandbox) {
-      toast(data.error || "M-Pesa prompt failed.");
-      renderPayBox("form");
-      if ($("#pay-err")) $("#pay-err").textContent = data.error || "M-Pesa prompt failed.";
-      return;
-    }
+    const msg = data?.error || "M-Pesa prompt failed. Add live IntaSend keys in .env.";
+    toast(msg);
+    renderPayBox("form");
+    if ($("#pay-err")) $("#pay-err").textContent = msg;
   } catch {
-    if (live) {
-      toast("Could not reach the payment server. Start python server.py.");
-      renderPayBox("form");
-      return;
-    }
+    toast("Could not reach the payment server. Start python server.py.");
+    renderPayBox("form");
   }
-  simulateMpesa(phone);
 }
 function luhnOk(num) {
   let sum = 0;
