@@ -3797,7 +3797,7 @@ function openResetForm(opts = {}) {
   if (opts.token && confirm) confirm.hidden = false;
   $("#reset-copy").textContent = opts.token
     ? "Choose a strong new password. Hold the eye icon to check what you typed."
-    : "We’ll email a reset link and text a code if this number is on the account.";
+    : "We’ll send a hidden code to your email and phone. It is never shown on this website.";
   $("#reset-form").scrollIntoView({ behavior: "smooth", block: "center" });
 }
 function closeResetForm() {
@@ -3816,20 +3816,16 @@ async function sendPasswordReset(event) {
   if (note) note.textContent = "";
   try {
     await fetchPayConfig();
-    const data = await payFetch("/api/auth/forgot", { method: "POST", body: { email, phone } });
+    const data = await payFetch("/api/auth/forgot", { method: "POST", body: { email, phone }, timeout: 25000 });
     if (!data?.ok) {
       authFail(note, data?.error || "Could not start a reset.");
       return;
     }
     const confirm = $("#reset-confirm");
     if (confirm) confirm.hidden = false;
-    if (data.devReset?.token && $("#reset-token")) $("#reset-token").value = data.devReset.token;
-    if (data.devReset?.code && $("#reset-code")) $("#reset-code").value = data.devReset.code;
-    const bits = [];
-    if (data.email) bits.push("email");
-    if (data.sms) bits.push("SMS");
-    const sent = bits.length ? `Sent by ${bits.join(" and ")}.` : "If that account exists, we sent a reset email and SMS.";
-    if (note) note.textContent = data.devReset ? `${sent} Local preview code ${data.devReset.code}.` : sent;
+    if ($("#reset-code")) $("#reset-code").value = "";
+    const sent = "If that account exists, we sent a hidden code to the email and phone on file. Check your inbox and SMS.";
+    if (note) note.textContent = sent;
     toast(sent);
   } catch {
     authFail(note, "Could not reach the shop. Is the server running?");
@@ -4549,7 +4545,7 @@ async function fetchPayConfig() {
 }
 async function payFetch(path, opts = {}) {
   const ctrl = new AbortController();
-  const timer = window.setTimeout(() => ctrl.abort(), 8000);
+  const timer = window.setTimeout(() => ctrl.abort(), opts.timeout || 8000);
   const token = authToken();
   try {
     const res = await fetch(`${payApiBase()}${path}`, {

@@ -440,14 +440,21 @@
           </form>
           <form id="reset-form" class="account-card" hidden>
             <h2 id="reset-password">Reset password</h2>
-            <p id="reset-copy">We’ll email a reset link and text a code if this number is on the account.</p>
+            <p id="reset-copy">We’ll send a hidden code to your email and phone. It is never shown on this website.</p>
             <div id="reset-request">
               <label class="field">Email<input id="reset-email" type="email" autocomplete="username" required></label>
-              <label class="field">Phone <span class="fine">(optional SMS)</span><input id="reset-phone" type="tel" autocomplete="tel" placeholder="07xx xxx xxx"></label>
+              <label class="field">Phone<input id="reset-phone" type="tel" autocomplete="tel" placeholder="07xx xxx xxx" required></label>
               <button type="submit" class="btn dark">Send email &amp; SMS</button>
             </div>
             <div id="reset-confirm" hidden>
-              <label class="field">Code from SMS or email<input id="reset-code" inputmode="numeric" autocomplete="one-time-code" maxlength="6"></label>
+              <label class="field">Code from email or SMS
+                <span class="secret-field">
+                  <input id="reset-code" type="password" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="••••••">
+                  <button type="button" class="peek-pass" data-peek-pass aria-label="Hold to view code">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7-10-7-10-7z" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>
+                  </button>
+                </span>
+              </label>
               <input id="reset-token" type="hidden">
               <label class="field">New password
                 <span class="secret-field">
@@ -884,6 +891,6 @@
   <div id="toast" class="toast" hidden role="status"></div>
 
   <script src="kits.js?v=59" defer></script>
-  <script src="app.js?v=125" defer></script>
+  <script src="app.js?v=126" defer></script>
 </body>
 </html>

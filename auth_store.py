@@ -602,40 +602,60 @@ def auth_public_config() -> dict:
     }
 
 
+def _from_address() -> tuple[str, str]:
+    raw = env("SMTP_FROM") or env("MAIL_FROM") or env("SMTP_USER") or "Nizu's Fashion <care@nizusfashion.co.ke>"
+    if "<" in raw and ">" in raw:
+        return raw, raw[raw.find("<") + 1 : raw.find(">")].strip()
+    return raw, raw
+
+
 def send_email(to_email: str, subject: str, text: str, html: str) -> bool:
-    if env("RESEND_API_KEY"):
-        result = _http_json(
-            "https://api.resend.com/emails",
-            {
-                "from": env("SMTP_FROM") or env("MAIL_FROM") or "Nizu's Fashion <care@nizusfashion.co.ke>",
-                "to": [to_email],
-                "subject": subject,
-                "text": text,
-                "html": html,
-            },
-            {"Authorization": f"Bearer {env('RESEND_API_KEY')}"},
-        )
-        return not result.get("_status") or int(result.get("_status") or 200) < 300
-    if not smtp_ready():
-        print(f"[mail] {to_email} · {subject}\n{text}", flush=True)
+    header_from, envelope_from = _from_address()
+    try:
+        if env("RESEND_API_KEY"):
+            result = _http_json(
+                "https://api.resend.com/emails",
+                {
+                    "from": header_from,
+                    "to": [to_email],
+                    "subject": subject,
+                    "text": text,
+                    "html": html,
+                },
+                {"Authorization": f"Bearer {env('RESEND_API_KEY')}"},
+            )
+            ok = not result.get("_status") or int(result.get("_status") or 200) < 300
+            print(f"[mail] {'sent' if ok else 'failed'} to account email", flush=True)
+            return ok
+        if not (env("SMTP_HOST") and env("SMTP_USER") and env("SMTP_PASSWORD")):
+            print("[mail] not sent — add SMTP_USER and SMTP_PASSWORD in .env", flush=True)
+            return False
+        host = env("SMTP_HOST")
+        port = int(env("SMTP_PORT") or "587")
+        user = env("SMTP_USER")
+        password = env("SMTP_PASSWORD")
+        msg = MIMEMultipart("alternative")
+        msg["Subject"] = subject
+        msg["From"] = header_from
+        msg["To"] = to_email
+        msg.attach(MIMEText(text, "plain", "utf-8"))
+        msg.attach(MIMEText(html, "html", "utf-8"))
+        ctx = ssl.create_default_context()
+        if port == 465:
+            with smtplib.SMTP_SSL(host, port, timeout=20, context=ctx) as smtp:
+                smtp.login(user, password)
+                smtp.sendmail(envelope_from or user, [to_email], msg.as_string())
+        else:
+            with smtplib.SMTP(host, port, timeout=20) as smtp:
+                smtp.ehlo()
+                smtp.starttls(context=ctx)
+                smtp.login(user, password)
+                smtp.sendmail(envelope_from or user, [to_email], msg.as_string())
+        print("[mail] sent to account email", flush=True)
+        return True
+    except Exception as err:
+        print(f"[mail] failed: {type(err).__name__}", flush=True)
         return False
-    host = env("SMTP_HOST")
-    port = int(env("SMTP_PORT") or "587")
-    user = env("SMTP_USER")
-    password = env("SMTP_PASSWORD")
-    from_addr = env("SMTP_FROM") or user
-    msg = MIMEMultipart("alternative")
-    msg["Subject"] = subject
-    msg["From"] = from_addr
-    msg["To"] = to_email
-    msg.attach(MIMEText(text, "plain", "utf-8"))
-    msg.attach(MIMEText(html, "html", "utf-8"))
-    with smtplib.SMTP(host, port, timeout=20) as smtp:
-        smtp.ehlo()
-        smtp.starttls(context=ssl.create_default_context())
-        smtp.login(user, password)
-        smtp.sendmail(from_addr, [to_email], msg.as_string())
-    return True
 
 
 def send_sms(phone: str, message: str) -> bool:
@@ -643,49 +663,66 @@ def send_sms(phone: str, message: str) -> bool:
     if not msisdn:
         return False
     to_plus = f"+{msisdn}"
-    if env("AT_USERNAME") and env("AT_API_KEY"):
-        sandbox = env("AT_USERNAME").lower() == "sandbox"
-        url = (
-            "https://api.sandbox.africastalking.com/version1/messaging"
-            if sandbox
-            else "https://api.africastalking.com/version1/messaging"
-        )
-        body = urllib.parse.urlencode(
-            {
+    try:
+        if env("AT_USERNAME") and env("AT_API_KEY"):
+            sandbox = env("AT_USERNAME").lower() == "sandbox"
+            url = (
+                "https://api.sandbox.africastalking.com/version1/messaging"
+                if sandbox
+                else "https://api.africastalking.com/version1/messaging"
+            )
+            fields = {
                 "username": env("AT_USERNAME"),
                 "to": to_plus,
                 "message": message,
-                **({"from": env("AT_SENDER")} if env("AT_SENDER") else {}),
             }
-        ).encode("utf-8")
-        req = urllib.request.Request(url, data=body, method="POST")
-        req.add_header("Accept", "application/json")
-        req.add_header("Content-Type", "application/x-www-form-urlencoded")
-        req.add_header("apiKey", env("AT_API_KEY"))
-        ctx = ssl.create_default_context()
-        try:
+            if env("AT_SENDER"):
+                fields["from"] = env("AT_SENDER")
+            body = urllib.parse.urlencode(fields).encode("utf-8")
+            req = urllib.request.Request(url, data=body, method="POST")
+            req.add_header("Accept", "application/json")
+            req.add_header("Content-Type", "application/x-www-form-urlencoded")
+            req.add_header("apiKey", env("AT_API_KEY"))
+            ctx = ssl.create_default_context()
+            try:
+                with urllib.request.urlopen(req, timeout=20, context=ctx) as res:
+                    ok = res.status < 300
+                    print(f"[sms] {'sent' if ok else 'failed'} to customer phone", flush=True)
+                    return ok
+            except urllib.error.HTTPError:
+                if "from" in fields:
+                    fields.pop("from", None)
+                    body = urllib.parse.urlencode(fields).encode("utf-8")
+                    req = urllib.request.Request(url, data=body, method="POST")
+                    req.add_header("Accept", "application/json")
+                    req.add_header("Content-Type", "application/x-www-form-urlencoded")
+                    req.add_header("apiKey", env("AT_API_KEY"))
+                    with urllib.request.urlopen(req, timeout=20, context=ctx) as res:
+                        ok = res.status < 300
+                        print(f"[sms] {'sent' if ok else 'failed'} to customer phone", flush=True)
+                        return ok
+                print("[sms] failed", flush=True)
+                return False
+        if env("TWILIO_ACCOUNT_SID") and env("TWILIO_AUTH_TOKEN") and env("TWILIO_FROM"):
+            sid = env("TWILIO_ACCOUNT_SID")
+            url = f"https://api.twilio.com/2010-04-01/Accounts/{sid}/Messages.json"
+            body = urllib.parse.urlencode(
+                {"To": to_plus, "From": env("TWILIO_FROM"), "Body": message}
+            ).encode("utf-8")
+            req = urllib.request.Request(url, data=body, method="POST")
+            token = f"{sid}:{env('TWILIO_AUTH_TOKEN')}"
+            req.add_header("Authorization", "Basic " + __import__("base64").b64encode(token.encode()).decode("ascii"))
+            req.add_header("Content-Type", "application/x-www-form-urlencoded")
+            ctx = ssl.create_default_context()
             with urllib.request.urlopen(req, timeout=20, context=ctx) as res:
-                return res.status < 300
-        except urllib.error.HTTPError:
-            return False
-    if env("TWILIO_ACCOUNT_SID") and env("TWILIO_AUTH_TOKEN") and env("TWILIO_FROM"):
-        sid = env("TWILIO_ACCOUNT_SID")
-        url = f"https://api.twilio.com/2010-04-01/Accounts/{sid}/Messages.json"
-        body = urllib.parse.urlencode(
-            {"To": to_plus, "From": env("TWILIO_FROM"), "Body": message}
-        ).encode("utf-8")
-        req = urllib.request.Request(url, data=body, method="POST")
-        token = f"{sid}:{env('TWILIO_AUTH_TOKEN')}"
-        req.add_header("Authorization", "Basic " + __import__("base64").b64encode(token.encode()).decode("ascii"))
-        req.add_header("Content-Type", "application/x-www-form-urlencoded")
-        ctx = ssl.create_default_context()
-        try:
-            with urllib.request.urlopen(req, timeout=20, context=ctx) as res:
-                return res.status < 300
-        except urllib.error.HTTPError:
-            return False
-    print(f"[sms] {to_plus} · {message}", flush=True)
-    return False
+                ok = res.status < 300
+                print(f"[sms] {'sent' if ok else 'failed'} to customer phone", flush=True)
+                return ok
+        print("[sms] not sent — add AT_USERNAME and AT_API_KEY in .env", flush=True)
+        return False
+    except Exception as err:
+        print(f"[sms] failed: {type(err).__name__}", flush=True)
+        return False
 
 
 def _reset_email_html(name: str, link: str, code: str) -> tuple[str, str]:
@@ -710,6 +747,11 @@ def request_password_reset(email: str, phone: str = "") -> dict:
     email = (email or "").strip().lower()
     if not valid_email(email):
         return {"ok": False, "error": "Enter a valid email."}
+    if not smtp_ready() and not sms_ready():
+        return {
+            "ok": False,
+            "error": "Reset email and SMS are not connected yet. Add SMTP and Africa's Talking keys in .env, then restart python server.py.",
+        }
     now = time.time()
     last = _RESET_LAST.get(email, 0)
     if now - last < RESET_COOLDOWN:
@@ -734,15 +776,18 @@ def request_password_reset(email: str, phone: str = "") -> dict:
     link = f"{shop_public_url()}/?reset={urllib.parse.quote(token)}#account"
     text, html = _reset_email_html(user["name"], link, code)
     payload["email"] = send_email(user["email"], "Reset your Nizu's Fashion password", text, html)
-    dest_phone = kenya_msisdn(phone) or kenya_msisdn(user.get("phone") or "")
+    stored = kenya_msisdn(user.get("phone") or "")
+    typed = kenya_msisdn(phone)
+    dest_phone = stored or typed
+    if stored and typed and stored != typed:
+        dest_phone = stored
     if dest_phone:
         payload["sms"] = send_sms(
             dest_phone,
-            f"Nizu's Fashion: your password reset code is {code}. Expires in {RESET_MINUTES} min.",
+            f"Nizu's Fashion: your password reset code is {code}. Expires in {RESET_MINUTES} min. Do not share it.",
         )
-    if not smtp_ready() and not sms_ready():
-        payload["devReset"] = {"token": token, "code": code}
-        print(f"[auth] reset for {email} token={token} code={code}", flush=True)
+    if not payload["email"] and not payload["sms"]:
+        return {"ok": False, "error": "Could not send the reset email or SMS. Check SMTP and Africa's Talking keys in .env."}
     return payload
 
 
