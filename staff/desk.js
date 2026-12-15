@@ -9,7 +9,7 @@ const DESK_STATUSES = [
 ];
 const LIVE_STATUSES = new Set(["new", "preparing"]);
 const ADMIN_PANELS = new Set(["scan", "products", "sales", "users"]);
-const PANEL_TITLES = { scan: "Checkout", products: "Products", sales: "Sales", users: "Users", orders: "Orders", archives: "Archives", upload: "Jerseys" };
+const PANEL_TITLES = { scan: "Checkout", products: "Products", sales: "Sales", users: "Customer database", orders: "Orders", archives: "Archives", upload: "Jerseys" };
 const SALES_KEY = "nizu-sales";
 const TILL_KEY = "nizu-till";
 const EAN_L = ["0001101", "0011001", "0010011", "0111101", "0100011", "0110001", "0101111", "0111011", "0110111", "0001011"];
@@ -1429,17 +1429,30 @@ async function renderUsers() {
     }
     const rows = data.users || [];
     host.innerHTML = `
-      <p class="fine">Stored in <code>${escapeXml(data.file || "data/nizu.db")}</code> · ${rows.length} account${rows.length === 1 ? "" : "s"}. Passwords are hashed and never shown.</p>
-      <div class="table users-table">
-        <div class="row head"><span>Name</span><span>Email</span><span>Phone</span><span>Role</span><span>Joined</span></div>
-        ${rows.map((user) => `<div class="row">
+      <div class="db-banner">
+        <p><strong>Customer database</strong> · table <code>users</code></p>
+        <p class="fine">Server: <code>${escapeXml(data.file || "data/nizu.db")}</code></p>
+        <p class="fine">${rows.length} row${rows.length === 1 ? "" : "s"} · passwords hashed, never shown. Anyone who registers in the shop appears here.</p>
+      </div>
+      <label class="field db-search">Search customers<input id="user-q" type="search" placeholder="Name, email or phone" autocomplete="off"></label>
+      <div class="table users-table" id="users-table">
+        <div class="row head"><span>id</span><span>name</span><span>email</span><span>phone</span><span>role</span><span>google</span><span>joined</span></div>
+        ${rows.map((user) => `<div class="row" data-user-row="${escapeXml([user.name, user.email, user.phone, user.role].join(" ").toLowerCase())}">
+          <span>${escapeXml(String(user.id))}</span>
           <span>${escapeXml(user.name)}</span>
           <span>${escapeXml(user.email)}</span>
           <span>${escapeXml(user.phone || "—")}</span>
           <span>${escapeXml(user.role)}</span>
+          <span>${user.google ? "yes" : "—"}</span>
           <span>${escapeXml((user.created_at || "").replace("T", " ").replace("Z", ""))}</span>
         </div>`).join("")}
       </div>`;
+    $("#user-q")?.addEventListener("input", () => {
+      const q = ($("#user-q").value || "").trim().toLowerCase();
+      $$("[data-user-row]").forEach((row) => {
+        row.hidden = Boolean(q) && !row.dataset.userRow.includes(q);
+      });
+    });
   } catch (err) {
     host.innerHTML = `<p class="empty">Cannot reach the shop server. Run python server.py.</p>`;
   }

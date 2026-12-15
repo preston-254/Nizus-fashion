@@ -115,7 +115,7 @@ img { max-width: 100%; display: block; }
 }
 .users-table .row {
   display: grid;
-  grid-template-columns: 1.2fr 1.8fr .9fr .7fr 1.1fr;
+  grid-template-columns: 48px 1.1fr 1.6fr .9fr .7fr .6fr 1.1fr;
   gap: 8px;
   padding: 12px 14px;
   border-top: 1px solid var(--line);
@@ -131,6 +131,16 @@ img { max-width: 100%; display: block; }
   color: var(--muted);
 }
 .users-table .row:not(.head):nth-child(even) { background: #f7f8fa; }
+.db-banner {
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 14px 16px;
+  margin-bottom: 12px;
+}
+.db-banner p { margin: 0; }
+.db-banner .fine { margin-top: 4px; }
+.db-search { max-width: 420px; margin: 0 0 12px; }
 
 .btn {
   height: 44px;

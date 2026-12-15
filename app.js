@@ -3641,7 +3641,13 @@ function closeAccountMenu() {
 }
 function paintAccount() {
   const label = $("#account-label");
-  if (label) label.textContent = state.account?.name?.split(" ")[0] || "Login";
+  const btn = $("#account-btn");
+  if (label) label.textContent = state.account ? "Account" : "Login";
+  if (btn) {
+    btn.dataset.go = "account";
+    btn.dataset.anchor = state.account ? "profile-card" : "sign-in";
+    btn.setAttribute("aria-label", state.account ? "Account" : "Login");
+  }
   const out = $("#sign-out");
   if (out) out.hidden = !state.account;
 }
