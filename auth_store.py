@@ -742,7 +742,14 @@ def _at_post(url: str, fields: dict) -> tuple[int, str]:
         return int(err.code), raw
 
 
-def _at_ok(status: int, raw: str) -> tuple[bool, str]:
+_LAST_SMS = {"ok": False, "detail": "", "status": ""}
+
+
+def last_sms_error() -> str:
+    return str(_LAST_SMS.get("detail") or "")
+
+
+def _at_parse(status: int, raw: str) -> tuple[bool, str, list[str]]:
     data = {}
     try:
         if raw.strip().startswith("{"):
@@ -754,6 +761,7 @@ def _at_ok(status: int, raw: str) -> tuple[bool, str]:
     labels = [str(row.get("status") or "") for row in recipients]
     note = str(info.get("Message") or "")[:160]
     joined = ",".join(labels) or "none"
+    lowered = [label.lower().replace(" ", "") for label in labels]
     bad = {
         "insufficientbalance",
         "invalidsenderid",
@@ -764,16 +772,39 @@ def _at_ok(status: int, raw: str) -> tuple[bool, str]:
         "rejected",
         "failed",
     }
-    lowered = [label.lower().replace(" ", "") for label in labels]
     if any(label in bad for label in lowered):
-        return False, f"http={status} status={joined} {note}".strip()
-    ok = status < 300 and (not labels or any("success" in label or label in {"sent", "queued", "processed"} for label in lowered))
-    return ok, f"http={status} status={joined} {note}".strip()
+        return False, f"http={status} status={joined} {note}".strip(), lowered
+    ok = status < 300 and (
+        not labels or any("success" in label or label in {"sent", "queued", "processed"} for label in lowered)
+    )
+    return ok, f"http={status} status={joined} {note}".strip(), lowered
 
 
-def send_sms(phone: str, message: str) -> bool:
+def _sms_human_error(labels: list[str], detail: str) -> str:
+    joined = " ".join(labels)
+    if "userinblacklist" in joined:
+        return (
+            "Africa's Talking blocked this number (UserInBlacklist). "
+            "Order texts are now sent as alerts, not adverts. "
+            "Register a sender ID such as NIZUS in Africa's Talking, then set AT_SENDER=NIZUS in .env."
+        )
+    if "insufficientbalance" in joined:
+        return "Africa's Talking has no SMS credits. Top up the live app, then try again."
+    if "invalidsenderid" in joined:
+        return "AT_SENDER is not approved yet. Leave it empty or use a sender ID Africa's Talking has approved."
+    if "donotdisturbrejected" in joined:
+        return "This phone is on Kenya DND, so promotional SMS cannot be delivered."
+    if "invalidphonenumber" in joined:
+        return "Africa's Talking rejected the mobile number. Use a Kenyan 07 or 01 number."
+    return detail or "Africa's Talking did not deliver the SMS."
+
+
+def send_sms(phone: str, message: str, transactional: bool = True) -> bool:
+    global _LAST_SMS
     msisdn = kenya_msisdn(phone)
+    _LAST_SMS = {"ok": False, "detail": "", "status": ""}
     if not msisdn:
+        _LAST_SMS["detail"] = "No Kenyan mobile on the order."
         print("[sms] skipped — no Kenyan mobile on the order", flush=True)
         return False
     try:
@@ -784,21 +815,28 @@ def send_sms(phone: str, message: str) -> bool:
                 if sandbox
                 else "https://api.africastalking.com/version1/messaging"
             )
-            fields = {
-                "username": env("AT_USERNAME"),
-                "to": f"+{msisdn}",
-                "message": message,
-                "bulkSMSMode": "1",
-            }
-            if env("AT_SENDER"):
-                fields["from"] = env("AT_SENDER")
-            status, raw = _at_post(url, fields)
-            ok, detail = _at_ok(status, raw)
-            if not ok and "from" in fields:
-                fields.pop("from", None)
-                status, raw = _at_post(url, fields)
-                ok, detail = _at_ok(status, raw)
-            print(f"[sms] {'sent' if ok else 'failed'} {detail}", flush=True)
+
+            def attempt(bulk_mode: str, use_sender: bool) -> tuple[bool, str, list[str]]:
+                fields = {
+                    "username": env("AT_USERNAME"),
+                    "to": f"+{msisdn}",
+                    "message": message,
+                    "bulkSMSMode": bulk_mode,
+                }
+                if use_sender and env("AT_SENDER"):
+                    fields["from"] = env("AT_SENDER")
+                http_status, raw = _at_post(url, fields)
+                return _at_parse(http_status, raw)
+
+            mode = "0" if transactional else "1"
+            ok, detail, labels = attempt(mode, True)
+            if not ok and "invalidsenderid" in labels and env("AT_SENDER"):
+                ok, detail, labels = attempt(mode, False)
+            if not ok and "userinblacklist" in labels and mode == "1":
+                ok, detail, labels = attempt("0", True)
+            human = "" if ok else _sms_human_error(labels, detail)
+            _LAST_SMS = {"ok": ok, "detail": human or detail, "status": ",".join(labels)}
+            print(f"[sms] {'sent' if ok else 'failed'} mode={'alert' if transactional else 'bulk'} {detail}", flush=True)
             return ok
         if env("TWILIO_ACCOUNT_SID") and env("TWILIO_AUTH_TOKEN") and env("TWILIO_FROM"):
             sid = env("TWILIO_ACCOUNT_SID")
@@ -815,9 +853,11 @@ def send_sms(phone: str, message: str) -> bool:
                 ok = res.status < 300
                 print(f"[sms] {'sent' if ok else 'failed'} to customer phone", flush=True)
                 return ok
+        _LAST_SMS["detail"] = "Add AT_USERNAME and AT_API_KEY in .env"
         print("[sms] not sent — add AT_USERNAME and AT_API_KEY in .env", flush=True)
         return False
     except Exception as err:
+        _LAST_SMS = {"ok": False, "detail": type(err).__name__, "status": ""}
         print(f"[sms] failed: {type(err).__name__}", flush=True)
         return False
 

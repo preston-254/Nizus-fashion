@@ -9,6 +9,7 @@ from auth_store import (
     fetchone,
     iso,
     kenya_msisdn,
+    last_sms_error,
     send_email,
     send_sms,
     shop_public_url,
@@ -375,9 +376,9 @@ def notify_paid_order(payload: dict) -> dict:
     sms_ok = False
     sms_error = ""
     if msisdn:
-        sms_ok = send_sms(msisdn, SMS["thanks"].format(order_id=order_id or "Nizu", shop=SHOP_LINE))
+        sms_ok = send_sms(msisdn, SMS["thanks"].format(order_id=order_id or "Nizu", shop=SHOP_LINE), transactional=True)
         if not sms_ok:
-            sms_error = "Africa's Talking did not deliver the SMS. Check credits and that the live SMS product is on."
+            sms_error = last_sms_error() or "Africa's Talking did not deliver the SMS."
     mail_ok = False
     if email and valid_email(email):
         text, html = shop_email_html("thanks", name, extra, hero=hero, show_arrivals=False)
@@ -404,7 +405,7 @@ def notify_dispatch(payload: dict) -> dict:
     sms_ok = False
     if msisdn:
         if pickup:
-            sms_ok = send_sms(msisdn, SMS["ready"].format(order_id=order_id or "Nizu", care=CARE))
+            sms_ok = send_sms(msisdn, SMS["ready"].format(order_id=order_id or "Nizu", care=CARE), transactional=True)
         else:
             sms_ok = send_sms(
                 msisdn,
@@ -415,6 +416,7 @@ def notify_dispatch(payload: dict) -> dict:
                     bike=f" · {bike}" if bike else "",
                     shop=SHOP_LINE,
                 ),
+                transactional=True,
             )
     mail_ok = False
     if email and valid_email(email):
@@ -467,7 +469,7 @@ def broadcast(kind: str) -> dict:
         email = (person.get("email") or "").strip().lower()
         if msisdn and msisdn not in seen_sms:
             seen_sms.add(msisdn)
-            if send_sms(msisdn, SMS[kind]):
+            if send_sms(msisdn, SMS[kind], transactional=False):
                 sms_n += 1
         if email and valid_email(email) and email not in seen_mail:
             seen_mail.add(email)
