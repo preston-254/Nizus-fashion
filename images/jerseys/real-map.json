@@ -1,0 +1,42 @@
+{
+  "man-utd|h": {
+    "file": "man-utd.png",
+    "base": "#de0808"
+  },
+  "real-madrid|h": {
+    "file": "real-madrid.png",
+    "base": "#cfc5a3"
+  },
+  "real-madrid|a": {
+    "file": "real-madrid-away.png",
+    "base": "#3a3d50"
+  },
+  "psg|a": {
+    "file": "psg-away.png",
+    "base": "#b07685"
+  },
+  "newcastle|t": {
+    "file": "newcastle-third.png",
+    "base": "#749e9b"
+  },
+  "west-ham|h": {
+    "file": "west-ham.png",
+    "base": "#94101c"
+  },
+  "atletico|t": {
+    "file": "atletico-third.png",
+    "base": "#0c3c7a"
+  },
+  "napoli|h": {
+    "file": "napoli.png",
+    "base": "#1c87c1"
+  },
+  "napoli|a": {
+    "file": "napoli-away.png",
+    "base": "#ded6d3"
+  },
+  "lyon|h": {
+    "file": "lyon.png",
+    "base": "#a980bc"
+  }
+}

@@ -1,0 +1,825 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#111111">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <title>Nizu's Fashion — Sportswear, Meru</title>
+  <meta name="description" content="Nizu's Fashion, Meru. This season jerseys KES 1,400. Last season and retro kits KES 500. Gym wear, balls and shoes from Tashmara Mall Shop B25.">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='8' fill='%23111'/%3E%3Ctext x='32' y='44' text-anchor='middle' font-family='Arial' font-size='32' fill='%23fff'%3EN%3C/text%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@700;800&amp;family=Inter:wght@400;600;700&amp;display=swap" media="print" onload="this.media='all'">
+  <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@700;800&amp;family=Inter:wght@400;600;700&amp;display=swap"></noscript>
+  <link rel="stylesheet" href="styles.css?v=102">
+</head>
+<body data-app="shop" data-view="home">
+  <a class="skip" href="#content">Skip to content</a>
+
+  <div class="site-head">
+    <div class="ticker">
+      <div class="ticker-track">
+        <div class="ticker-group">
+          <span>Meru shop</span>
+          <span>This season jerseys KES 1,400</span>
+          <span>Last season kits KES 500</span>
+          <span>Gym · balls · shoes</span>
+          <span>Name print KES 200 · number KES 200</span>
+          <span>Tashmara Mall Shop B25</span>
+        </div>
+        <div class="ticker-group" aria-hidden="true">
+          <span>Meru shop</span>
+          <span>This season jerseys KES 1,400</span>
+          <span>Last season kits KES 500</span>
+          <span>Gym · balls · shoes</span>
+          <span>Name print KES 200 · number KES 200</span>
+          <span>Tashmara Mall Shop B25</span>
+        </div>
+      </div>
+    </div>
+
+    <header class="nav">
+      <a class="logo" href="#home" data-go="home">Nizu</a>
+      <div class="nav-find">
+        <form class="nav-search" role="search">
+          <button type="submit" class="search-go" aria-label="Search the shop">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" stroke-width="2"/><path d="M16 16l5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+          </button>
+          <input id="q" type="search" placeholder="Search shoes, Chelsea…" autocomplete="off" aria-label="Search the shop" enterkeyhint="search">
+          <button type="button" id="clear-q" hidden aria-label="Clear search">×</button>
+          <div id="search-pop" class="search-pop" hidden></div>
+        </form>
+        <button type="button" class="filter-toggle" data-filters aria-pressed="false">Filter</button>
+      </div>
+      <nav class="primary-nav" aria-label="Primary">
+        <button type="button" data-go="browse">Leagues</button>
+        <button type="button" data-filter-jump="kits">Jerseys</button>
+        <button type="button" data-filter-jump="gym">Gym</button>
+        <button type="button" data-filter-jump="ball">Balls</button>
+        <button type="button" data-filter-jump="shoes">Shoes</button>
+        <button type="button" data-filter-jump="retro">Retro</button>
+        <button type="button" data-go="gifts">Gifts</button>
+        <button type="button" data-go="support">Help</button>
+      </nav>
+      <div class="nav-tools">
+        <div class="account">
+          <button type="button" class="account-btn" id="account-btn" aria-expanded="false" aria-haspopup="true" onclick="toggleAccount(event)">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3.2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M5.5 19.2c1.2-2.6 3.5-3.8 6.5-3.8s5.3 1.2 6.5 3.8" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+            <span id="account-label">Login</span>
+          </button>
+        </div>
+        <button type="button" class="icon-btn fav-nav" data-go="favourites" aria-label="Favourite clubs">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.6 10.7 19.4C5.4 14.7 2 11.6 2 8.5 2 6 4 4 6.5 4c1.5 0 3 .7 3.9 1.8C11.3 4.7 12.8 4 14.3 4 16.8 4 18.8 6 18.8 8.5c0 3.1-3.4 6.2-8.7 10.9L12 20.6z"/></svg>
+          <span id="fav-count" hidden>0</span>
+        </button>
+        <button type="button" class="icon-btn" data-go="support" aria-label="Customer service">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 16v-1a7 7 0 0 1 14 0v1" fill="none" stroke="currentColor" stroke-width="2"/><rect x="3" y="15" width="4" height="6" rx="1.5" fill="none" stroke="currentColor" stroke-width="2"/><rect x="17" y="15" width="4" height="6" rx="1.5" fill="none" stroke="currentColor" stroke-width="2"/></svg>
+        </button>
+        <button type="button" class="icon-btn" id="bag-btn" aria-label="Open bag">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 8h12l-1 12H7L6 8z" fill="none" stroke="currentColor" stroke-width="2"/><path d="M9 8V7a3 3 0 0 1 6 0v1" fill="none" stroke="currentColor" stroke-width="2"/></svg>
+          <span id="bag-count" hidden>0</span>
+        </button>
+        <button type="button" class="icon-btn burger" id="burger" aria-label="Open menu" aria-expanded="false">
+          <span class="burger-bars" aria-hidden="true"><i></i><i></i><i></i></span>
+        </button>
+      </div>
+    </header>
+  </div>
+
+  <div id="account-menu" class="account-menu" hidden>
+    <button type="button" data-account="sign-in">Sign in <span aria-hidden="true">›</span></button>
+    <p>View your account and check your order status.</p>
+    <button type="button" data-account="register">Create an account <span aria-hidden="true">›</span></button>
+    <p>Track orders, save items to lists and more!</p>
+    <button type="button" data-go="account" data-anchor="profile-card">My Account</button>
+    <button type="button" data-go="orders">My Orders</button>
+    <button type="button" data-go="account" data-anchor="profile-card">My Profile</button>
+    <button type="button" data-go="support">Help</button>
+  </div>
+
+  <div id="menu" class="mobile-menu" hidden>
+    <div class="menu-sheet">
+      <p class="menu-kicker">Shop</p>
+      <div class="menu-group">
+        <button type="button" data-filter-jump="kits">Jerseys <span>Club kits</span></button>
+        <button type="button" data-filter-jump="gym">Gym wear <span>Training</span></button>
+        <button type="button" data-filter-jump="ball">Balls <span>Match &amp; training</span></button>
+        <button type="button" data-filter-jump="shoes">Shoes <span>Boots &amp; trainers</span></button>
+        <button type="button" data-filter-jump="retro">Retro <span>Classic kits</span></button>
+        <button type="button" data-filter-jump="shorts">Shorts</button>
+        <button type="button" data-filter-jump="gk">Keepers</button>
+        <button type="button" data-go="browse">Leagues</button>
+        <button type="button" data-go="gifts">Gift cards</button>
+      </div>
+      <p class="menu-kicker">Account</p>
+      <div class="menu-group">
+        <button type="button" data-go="account" data-anchor="sign-in">Sign in</button>
+        <button type="button" data-go="orders">My orders</button>
+        <button type="button" data-go="favourites">Favourites</button>
+        <button type="button" data-go="support">Help</button>
+      </div>
+      <p class="menu-contact">+254 711 392 840 · Tashmara Mall B25</p>
+    </div>
+  </div>
+
+  <main id="content">
+    <section data-page="home" class="view">
+      <section class="kit-hero" aria-label="Club jersey drops">
+        <div class="kit-hero-slides" id="kit-hero-slides"></div>
+        <button type="button" class="kit-hero-nav kit-hero-prev" id="kit-hero-prev" aria-label="Previous club">‹</button>
+        <button type="button" class="kit-hero-nav kit-hero-next" id="kit-hero-next" aria-label="Next club">›</button>
+        <div class="kit-hero-dots" id="kit-hero-dots"></div>
+      </section>
+
+      <section class="shop-leagues wrap" aria-label="Shop leagues">
+        <div class="shop-leagues-copy">
+          <h2>Shop Leagues</h2>
+          <p>Choose your league &amp; teams</p>
+          <button type="button" class="btn league-all" data-go="browse">View all leagues <span aria-hidden="true">›</span></button>
+        </div>
+        <div id="home-leagues" class="league-rail"></div>
+      </section>
+
+      <nav class="home-cats wrap" aria-label="Shop departments">
+        <button type="button" data-filter-jump="kits">Jerseys</button>
+        <button type="button" data-filter-jump="gym">Gym wear</button>
+        <button type="button" data-filter-jump="ball">Balls</button>
+        <button type="button" data-filter-jump="shoes">Shoes</button>
+        <button type="button" data-filter-jump="retro">Retro</button>
+        <button type="button" data-filter-jump="shorts">Shorts</button>
+        <button type="button" data-go="browse">Leagues</button>
+      </nav>
+
+      <div class="dept-grid wrap" id="dept-grid" aria-label="Shop by department"></div>
+
+      <div class="wrap pad tight">
+        <div class="section-head">
+          <h2>This season</h2>
+          <button type="button" class="text-link" data-filter-jump="kits">Shop all jerseys</button>
+        </div>
+        <div id="featured-top" class="grid"></div>
+      </div>
+
+      <div class="kit-rail" aria-label="Club kits">
+        <div class="pl-banner-track" id="pl-banner-track"></div>
+      </div>
+    </section>
+
+    <section data-page="retro" class="view" hidden>
+      <div class="wrap pad">
+        <header class="page-head">
+          <p class="kicker">Classic kits</p>
+          <h1>Retro</h1>
+          <p class="page-note">Replica shirts from the 1960s through the 2000s. Pick a cut, a decade, or a part of the world. Name and number printed in Meru on the shirts that take print.</p>
+        </header>
+        <div id="retro-options" class="retro-options" role="toolbar" aria-label="Retro options"></div>
+        <div class="chips" id="retro-decades" role="toolbar" aria-label="Decade"></div>
+        <div class="chips" id="retro-regions" role="toolbar" aria-label="Teams"></div>
+        <p id="retro-count" class="result-count" aria-live="polite"></p>
+        <div id="retro-grid" class="grid"></div>
+      </div>
+    </section>
+
+    <section data-page="shop" class="view" hidden>
+      <div class="wrap pad">
+        <header class="page-head" id="shop-head">
+          <h1>Shop</h1>
+        </header>
+        <div class="shop-toolbar">
+          <button type="button" class="btn line filter-toggle" data-filters aria-pressed="false">Filter</button>
+        </div>
+        <div class="filter-dock" hidden>
+          <div class="chips" id="league-chips" role="toolbar" aria-label="Filter by league"></div>
+          <div class="chips" id="chips" role="toolbar" aria-label="Filter products"></div>
+          <div class="chips" id="shoe-chips" role="toolbar" aria-label="Filter shoes" hidden></div>
+          <div class="chips" id="season-chips" role="toolbar" aria-label="Filter by season"></div>
+        </div>
+        <p id="result-count" class="result-count" aria-live="polite"></p>
+        <div id="shop-grid" class="grid"></div>
+      </div>
+    </section>
+
+    <section data-page="browse" class="view" hidden>
+      <div class="wrap pad">
+        <header class="page-head" id="browse-head"></header>
+        <div id="browse-grid"></div>
+      </div>
+    </section>
+
+    <section data-page="gifts" class="view" hidden>
+      <div class="wrap pad">
+        <header class="page-head">
+          <p class="kicker">Give a kit</p>
+          <h1>Gift cards</h1>
+          <p class="page-note">A Nizu card they can spend on any jersey in the shop. Pay with M-Pesa or card. The card lands on their profile, hidden until they press Unhide.</p>
+        </header>
+        <div id="gift-grid" class="gift-board"></div>
+        <div class="gift-perks">
+          <article>
+            <h3>On their profile</h3>
+            <p>After payment the card is saved to the buyer’s account. Number and PIN stay hidden until Unhide.</p>
+          </article>
+          <article>
+            <h3>Pay live</h3>
+            <p>M-Pesa STK push or Visa / Mastercard through the shop till. Receipt is emailed and shown in orders.</p>
+          </article>
+          <article>
+            <h3>Any club</h3>
+            <p>Cards work on Premier League, La Liga, Serie A, nations, gym wear, shoes and basketball kits.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section data-page="gift-pay" class="view" hidden>
+      <div class="wrap pad gift-pay">
+        <button type="button" class="text-btn" data-go="gifts">Back to gift cards</button>
+        <header class="page-head">
+          <p class="kicker">Nizu card</p>
+          <h1>Pay for your gift card</h1>
+          <p class="page-note">Name the card, then pay with M-Pesa or card. We’ll put it on the profile as soon as the till confirms.</p>
+        </header>
+        <div class="gift-pay-grid">
+          <div id="gift-pay-preview"></div>
+          <form id="gift-pay-form" class="gift-pay-form">
+            <label class="field">Name on card
+              <input id="gift-holder" maxlength="28" autocomplete="name" placeholder="As it should appear">
+            </label>
+            <label class="field">Your phone
+              <input id="gift-phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="07xx xxx xxx">
+            </label>
+            <label class="field">Email
+              <input id="gift-email" type="email" autocomplete="email" placeholder="For the receipt">
+            </label>
+            <label class="field">For
+              <select id="gift-who">
+                <option value="me">Myself</option>
+                <option value="them">Someone else</option>
+              </select>
+            </label>
+            <div id="gift-them" hidden>
+              <label class="field">Their name
+                <input id="gift-their-name" maxlength="28" placeholder="Who it’s for">
+              </label>
+              <label class="field">Note
+                <textarea id="gift-msg" maxlength="120" rows="2" placeholder="Happy birthday — pick any kit."></textarea>
+              </label>
+            </div>
+            <p class="pdp-print-label">Pay with</p>
+            <div class="seg pay-seg" role="group" aria-label="Payment method">
+              <button type="button" data-gift-pay="mpesa" aria-pressed="true" aria-label="M-PESA"><img class="mpesa-mark" src="images/mpesa-logo.png?v=34" alt="M-PESA"></button>
+              <button type="button" data-gift-pay="card" aria-pressed="false">Card</button>
+            </div>
+            <p class="fine" id="gift-pay-ready"></p>
+            <button type="submit" class="btn dark" id="gift-pay-now">Pay</button>
+          </form>
+        </div>
+      </div>
+    </section>
+
+    <section data-page="favourites" class="view" hidden>
+      <div class="wrap pad">
+        <header class="page-head">
+          <p class="kicker">Your clubs</p>
+          <h1>Favourites</h1>
+          <p class="page-note">Follow a team to get kit-drop updates in this shop. We’ll also WhatsApp or email you when you ask for alerts.</p>
+        </header>
+        <div id="fav-grid"></div>
+      </div>
+    </section>
+
+    <section data-page="customize" class="view" hidden>
+      <div class="builder pdp">
+        <aside class="pdp-thumbs" aria-label="Kit photos">
+          <div id="color-picks" class="color-picks stage-picks" role="listbox" aria-label="Season kits"></div>
+        </aside>
+        <div class="stage">
+          <div class="stage-kit">
+            <div id="jersey-stage"></div>
+            <div class="seg side-toggle" id="side-toggle">
+              <button type="button" data-side="front">Front</button>
+              <button type="button" data-side="back">Back</button>
+            </div>
+          </div>
+        </div>
+        <form class="panel" id="custom-form">
+          <div class="pdp-size">
+            <label class="size-pill">
+              <span class="sr">Age</span>
+              <select id="age-select" aria-label="Age group">
+                <option value="kids">Kids 4–7</option>
+                <option value="youth">Youth 8–17</option>
+                <option value="adult" selected>Adult 18+</option>
+              </select>
+            </label>
+            <label class="size-pill">
+              <span class="sr">Size</span>
+              <select id="size-select" aria-label="Size"></select>
+            </label>
+          </div>
+          <div class="pdp-card">
+            <p class="pdp-team" id="custom-title">Your kit</p>
+            <h2 class="pdp-heading">Customize your shirt <span>(Optional)</span></h2>
+            <label class="field pdp-field">Gender
+              <select id="gender-select" aria-label="Gender">
+                <option value="men">Men</option>
+                <option value="women">Women</option>
+                <option value="unisex">Unisex</option>
+              </select>
+            </label>
+            <label class="field pdp-field">Season
+              <select id="catalog-season" aria-label="Season" hidden></select>
+            </label>
+            <label class="field pdp-field">Choose a kit
+              <select id="color-select" aria-label="Released kit"></select>
+            </label>
+            <p class="pdp-print-label">Select badges</p>
+            <div id="badge-picks" class="badge-row" role="listbox" aria-label="Badges for this team"></div>
+            <div class="pdp-or" aria-hidden="true"><span>OR</span></div>
+            <div id="print-options">
+              <p class="pdp-print-label">Add name and number</p>
+              <button type="button" class="btn line" id="open-print-pop">Customise on the shirt</button>
+              <div class="pdp-names">
+                <label class="pill-field">
+                  <span class="sr">Name</span>
+                  <input id="name" maxlength="16" placeholder="Enter name" autocomplete="off" autocapitalize="characters">
+                  <em>16 max</em>
+                </label>
+                <label class="pill-field">
+                  <span class="sr">Number</span>
+                  <input id="number" maxlength="2" inputmode="numeric" placeholder="Enter no." autocomplete="off">
+                  <em>2 max</em>
+                </label>
+              </div>
+              <p class="fine" id="price-note"></p>
+            </div>
+            <div class="pdp-actions">
+              <button type="button" id="done-custom" class="pdp-add">
+                <span>Done</span>
+                <strong id="custom-price">KES 1,400</strong>
+              </button>
+            </div>
+            <div id="also-add"></div>
+          </div>
+        </form>
+      </div>
+      <div class="seed">
+        <div class="wrap">
+          <div class="section-head">
+            <h2>Start from a club</h2>
+          </div>
+          <div id="seed-row" class="grid"></div>
+        </div>
+      </div>
+    </section>
+
+    <section data-page="account" class="view" hidden>
+      <div class="wrap pad account-page">
+        <header class="page-head">
+          <p class="kicker">Your shop</p>
+          <h1>Account</h1>
+        </header>
+        <div id="wallet-wrap" class="wallet-wrap"></div>
+        <div id="account-forms">
+          <form id="sign-in-form" class="account-card">
+            <h2 id="sign-in">Sign in</h2>
+            <p>View your account and check your order status.</p>
+            <label class="field">Email<input id="sign-email" type="email" autocomplete="username" required></label>
+            <label class="field">Password<input id="sign-pass" type="password" autocomplete="current-password" required></label>
+            <button type="submit" class="btn dark">Sign in</button>
+            <p class="fine" id="sign-note"></p>
+          </form>
+          <form id="register-form" class="account-card">
+            <h2 id="register">Create an account</h2>
+            <p>Track orders, save items to lists and more.</p>
+            <label class="field">Name<input id="reg-name" autocomplete="name" required></label>
+            <label class="field">Email<input id="reg-email" type="email" autocomplete="email" required></label>
+            <label class="field">Phone<input id="reg-phone" type="tel" autocomplete="tel"></label>
+            <label class="field">Password<input id="reg-pass" type="password" autocomplete="new-password" required></label>
+            <button type="submit" class="btn dark">Create account</button>
+            <p class="fine" id="reg-note"></p>
+          </form>
+        </div>
+        <div id="account-signed" hidden>
+          <form id="profile-form" class="account-card" >
+            <h2 id="profile-card">My profile</h2>
+            <p class="fine" id="profile-email"></p>
+            <label class="field">Name<input id="profile-name" autocomplete="name"></label>
+            <label class="field">Phone<input id="profile-phone" type="tel" autocomplete="tel"></label>
+            <div class="account-actions">
+              <button type="submit" class="btn dark">Save profile</button>
+              <button type="button" class="btn line" id="sign-out">Sign out</button>
+              <button type="button" class="btn line" data-go="orders">My orders</button>
+            </div>
+          </form>
+        </div>
+      </div>
+    </section>
+
+    <section data-page="orders" class="view" hidden>
+      <div class="wrap pad">
+        <header class="page-head">
+          <p class="kicker">Account</p>
+          <h1>My orders</h1>
+          <p class="page-note">Live orders are packing or with a rider. Past orders are delivered. Open one to see the rider and call them.</p>
+        </header>
+        <div class="order-tabs" role="tablist" aria-label="Order lists">
+          <button type="button" class="order-tab" data-order-tab="live" aria-selected="true">Live</button>
+          <button type="button" class="order-tab" data-order-tab="past" aria-selected="false">Past</button>
+        </div>
+        <div id="orders-live" class="orders-pane"></div>
+        <div id="orders-past" class="orders-pane" hidden></div>
+      </div>
+    </section>
+
+    <section data-page="checkout" class="view" hidden>
+      <div class="wrap pad checkout-page">
+        <header class="page-head">
+          <p class="kicker">Pay</p>
+          <h1>Checkout</h1>
+          <p class="page-note">Riders leave from Shop B25, Tashmara Mall. Add your delivery address before you pay. The fee is quoted from the shop.</p>
+        </header>
+        <div class="checkout-grid">
+          <div class="checkout-main">
+            <div class="seg ship-seg" role="group" aria-label="How to get your kit">
+              <button type="button" data-ship="delivery" aria-pressed="true"><span aria-hidden="true">🛵</span> Deliver</button>
+              <button type="button" data-ship="pickup" aria-pressed="false"><span aria-hidden="true">🏪</span> Pickup</button>
+            </div>
+            <div id="drop-panel">
+              <div class="drop-tools">
+                <label class="field loc-field">Drop-off
+                  <span class="loc-input">
+                    <span class="loc-ico" aria-hidden="true">📍</span>
+                    <input id="drop-q" placeholder="Search area, e.g. Makutano" autocomplete="off">
+                  </span>
+                </label>
+                <button type="button" class="loc-btn" id="drop-geo"><span aria-hidden="true">📍</span> Use my location</button>
+              </div>
+              <div id="drop-hits" class="drop-hits" hidden></div>
+              <div id="drop-chips" class="drop-chips"></div>
+              <div id="drop-map" class="route-map" role="application" aria-label="Google Map of your delivery"></div>
+              <p class="fine" id="drop-label"></p>
+              <p class="fine" id="loc-status"></p>
+              <label class="field loc-field">Delivery address
+                <span class="loc-input">
+                  <span class="loc-ico" aria-hidden="true">🏠</span>
+                  <input id="drop-address" maxlength="80" placeholder="Street, estate, or area" autocomplete="street-address" required>
+                </span>
+              </label>
+              <label class="field loc-field">Building / gate
+                <span class="loc-input">
+                  <span class="loc-ico" aria-hidden="true">🚪</span>
+                  <input id="drop-note" maxlength="80" placeholder="Shop, floor, or landmark">
+                </span>
+              </label>
+            </div>
+            <div id="pickup-panel" class="pickup-card" hidden>
+              <strong>Pickup is free</strong>
+              <p>Shop B25, Tashmara Mall, Meru. We’ll pack the kit and you collect it at the shop.</p>
+            </div>
+            <div class="pair">
+              <label class="field">Your name
+                <input id="check-name" autocomplete="name" placeholder="Name for the rider">
+              </label>
+              <label class="field">Phone
+                <input id="check-phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="07xx xxx xxx">
+              </label>
+            </div>
+            <p class="pdp-print-label">Select Your Payment Method</p>
+            <div class="pay-methods" role="group" aria-label="Payment method">
+              <button type="button" class="pay-tile" data-pay="mpesa" aria-pressed="true" aria-label="M-PESA">
+                <img class="mpesa-mark" src="images/mpesa-logo.png?v=34" alt="M-PESA">
+                <span>M-Pesa</span>
+              </button>
+              <button type="button" class="pay-tile" data-pay="card" aria-pressed="false">
+                <span class="pay-tile-icon" aria-hidden="true">💳</span>
+                <span>Credit Card</span>
+              </button>
+            </div>
+            <div id="card-desk" class="card-desk" hidden>
+              <p class="pdp-print-label">Select Your Card</p>
+              <div id="saved-cards" class="card-carousel" role="list"></div>
+              <button type="button" class="add-card-link" id="add-card-btn">+ Add a new card</button>
+              <div id="card-new" class="card-new" hidden>
+                <p class="pdp-print-label">New Card</p>
+                <div id="plastic-preview" class="plastic-preview"></div>
+                <button type="button" class="scan-card-btn" id="scan-card-btn">
+                  <span aria-hidden="true">📷</span> Scan your card
+                </button>
+                <label class="field">Cardholder name
+                  <input id="card-name" autocomplete="cc-name" placeholder="Name on card">
+                </label>
+                <label class="field">Card number
+                  <span class="card-num-wrap">
+                    <input id="card-num" inputmode="numeric" autocomplete="cc-number" placeholder="•••• •••• •••• ••••" maxlength="23">
+                    <span id="card-brand-mark" class="card-brand-mark" aria-hidden="true"></span>
+                  </span>
+                </label>
+                <div class="pair">
+                  <label class="field">Valid Through
+                    <input id="card-exp" inputmode="numeric" autocomplete="cc-exp" placeholder="MM/YY" maxlength="5">
+                  </label>
+                  <label class="field">CVV
+                    <input id="card-cvv" inputmode="numeric" autocomplete="cc-csc" placeholder="•••" maxlength="4">
+                  </label>
+                </div>
+                <label class="check save-card-check">
+                  <input type="checkbox" id="save-card" checked>
+                  <span>Save Your Card Details</span>
+                </label>
+                <button type="button" class="btn pay-now-go" id="save-card-btn">Add Card</button>
+              </div>
+            </div>
+            <div class="pay-total" id="pay-total-row">
+              <span>Total Amount</span>
+              <strong id="pay-total-amt"></strong>
+            </div>
+            <p class="fine check-ready" id="check-ready" hidden></p>
+            <button type="button" class="btn pay-now-go" id="pay-now">Pay Now</button>
+          </div>
+          <aside class="check-summary" id="check-summary"></aside>
+        </div>
+      </div>
+    </section>
+
+    <section data-page="track" class="view" hidden>
+      <div class="wrap pad track-page">
+        <button type="button" class="text-btn" data-go="orders">Back to orders</button>
+        <div id="track-view"></div>
+      </div>
+    </section>
+
+    <section data-page="support" class="view" hidden>
+      <div class="wrap pad">
+        <header class="page-head">
+          <h1>Help</h1>
+        </header>
+        <div class="support-grid">
+          <div class="contact-stack">
+            <article class="contact-card">
+              <h3>Call</h3>
+              <a href="tel:+254711392840">+254 711 392 840</a>
+              <a class="btn dark" href="https://wa.me/254711392840" target="_blank" rel="noopener">WhatsApp</a>
+            </article>
+            <article class="contact-card">
+              <h3>Email</h3>
+              <a href="mailto:care@nizusfashion.co.ke">care@nizusfashion.co.ke</a>
+            </article>
+            <article class="contact-card">
+              <h3>Shop</h3>
+              <p>Shop B25, Tashmara Mall<br>Meru</p>
+            </article>
+            <article class="contact-card" id="socials">
+              <h3>Social</h3>
+              <div class="socials">
+                <a href="https://instagram.com/nizusfashion" target="_blank" rel="noopener">Instagram<br><span>@nizusfashion</span></a>
+                <a href="https://www.tiktok.com/@nizusfashion" target="_blank" rel="noopener">TikTok<br><span>@nizusfashion</span></a>
+                <a href="https://x.com/nizusfashion" target="_blank" rel="noopener">X<br><span>@nizusfashion</span></a>
+                <a href="https://facebook.com/nizusfashion" target="_blank" rel="noopener">Facebook<br><span>nizusfashion</span></a>
+              </div>
+            </article>
+          </div>
+          <div>
+            <div class="faq-card">
+              <h3>Questions</h3>
+              <div class="faq-list">
+                <button type="button" class="faq" aria-expanded="false">
+                  <span>How much is a name and number?</span>
+                  <span class="faq-a">The jersey is KES 1,400. Name print is KES 200. Number print is KES 200. Both together is KES 400. Add them on the kit or in the bag.</span>
+                </button>
+                <button type="button" class="faq" aria-expanded="false">
+                  <span>How long does a custom jersey take?</span>
+                  <span class="faq-a">Prints placed before 2pm on a weekday are usually ready the next day in Meru. Nationwide delivery takes 3–5 days.</span>
+                </button>
+                <button type="button" class="faq" aria-expanded="false" id="size-guide">
+                  <span>What sizes do you carry?</span>
+                  <span class="faq-a">Kids 4–7, youth 8–17 (YS–YXL), and adult 18+ in XS–XXL. Women’s kits are a tailored cut of the same club colours. If you are between sizes, size up.</span>
+                </button>
+                <button type="button" class="faq" aria-expanded="false" id="returns">
+                  <span>Can I return a custom kit?</span>
+                  <span class="faq-a">Plain kits can be returned within 7 days, unworn, with the label on. Custom names and numbers are made for you, so they can only be remade if we misprint them.</span>
+                </button>
+                <button type="button" class="faq" aria-expanded="false" id="shipping">
+                  <span>Do you deliver outside Meru?</span>
+                  <span class="faq-a">Yes. Add your delivery address at checkout and the fee is quoted from Shop B25, Tashmara Mall — distance, like Glovo. Pickup at the shop is free. After dispatch you can call the rider.</span>
+                </button>
+              </div>
+            </div>
+            <form class="track" id="track-form">
+              <h3>Track an order</h3>
+              <label class="field">Order number
+                <input id="order-id" placeholder="NZ-1048" autocomplete="off">
+              </label>
+              <button type="submit" class="btn dark">Check status</button>
+              <p id="track-result" class="fine" aria-live="polite"></p>
+            </form>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="wrap footer-grid">
+      <div>
+        <p class="logo">Nizu</p>
+        <p>Sportswear shop in Meru. Jerseys, gym wear, balls and shoes.</p>
+      </div>
+      <div>
+        <h3>Shop</h3>
+        <button type="button" data-filter-jump="kits">Jerseys</button>
+        <button type="button" data-filter-jump="gym">Gym wear</button>
+        <button type="button" data-filter-jump="ball">Balls</button>
+        <button type="button" data-filter-jump="shoes">Shoes</button>
+        <button type="button" data-filter-jump="retro">Retro</button>
+        <button type="button" data-go="gifts">Gift cards</button>
+      </div>
+      <div>
+        <h3>Help</h3>
+        <button type="button" data-go="support" data-anchor="size-guide">Size guide</button>
+        <button type="button" data-go="support" data-anchor="shipping">Delivery</button>
+        <button type="button" data-go="support" data-anchor="returns">Returns</button>
+      </div>
+      <div>
+        <h3>Contact</h3>
+        <a href="tel:+254711392840">+254 711 392 840</a>
+        <a href="mailto:care@nizusfashion.co.ke">care@nizusfashion.co.ke</a>
+        <p>Shop B25, Tashmara Mall, Meru</p>
+        <div class="footer-social">
+          <a href="https://instagram.com/nizusfashion" target="_blank" rel="noopener">Instagram</a>
+          <a href="https://www.tiktok.com/@nizusfashion" target="_blank" rel="noopener">TikTok</a>
+          <a href="https://x.com/nizusfashion" target="_blank" rel="noopener">X</a>
+          <a href="https://facebook.com/nizusfashion" target="_blank" rel="noopener">Facebook</a>
+        </div>
+      </div>
+    </div>
+    <div class="wrap legal">© 2026 Nizu's Fashion, Meru. Replica kits for fans.</div>
+  </footer>
+
+  <div id="scrim" hidden></div>
+  <aside id="cart" hidden aria-label="Your bag">
+    <div class="sheet-handle"></div>
+    <header>
+      <div>
+        <h2>Bag</h2>
+      </div>
+      <button type="button" id="close-cart" class="text-btn">Close</button>
+    </header>
+    <div class="cart-scroll">
+    <div id="cart-items"></div>
+    <div id="cart-suggest"></div>
+    <footer>
+      <div class="totals" id="cart-totals"></div>
+      <div class="gift-opts">
+        <label class="check">
+          <input type="checkbox" id="gift-wrap">
+          <span>Wrap as a gift · <strong>KES 400</strong></span>
+        </label>
+        <label class="field">Gift for
+          <input id="gift-to" maxlength="40" placeholder="Their name" autocomplete="off">
+        </label>
+        <label class="field">Gift message
+          <textarea id="gift-note" maxlength="140" rows="2" placeholder="Happy birthday — wear it well."></textarea>
+        </label>
+      </div>
+      <p class="fine">Name print KES 200 · number print KES 200. Delivery is quoted at checkout from Tashmara Mall.</p>
+      <button type="button" class="btn dark" id="checkout">Checkout</button>
+    </footer>
+    </div>
+  </aside>
+
+  <dialog id="print-pop" aria-label="Customise">
+    <header>
+      <h2>Customise</h2>
+      <button type="button" id="close-print-pop" class="text-btn">Close</button>
+    </header>
+    <div class="print-pop-body">
+      <div id="print-pop-shirt"></div>
+      <form class="print-pop-form" id="print-pop-form">
+        <p class="pdp-print-label">Name and number</p>
+        <div class="pop-names">
+          <label class="pill-field">
+            <span class="sr">Name</span>
+            <input id="pop-name" maxlength="16" placeholder="Name" autocomplete="off" autocapitalize="characters">
+            <em>16 max</em>
+          </label>
+          <label class="pill-field">
+            <span class="sr">Number</span>
+            <input id="pop-number" maxlength="2" inputmode="numeric" placeholder="No." autocomplete="off">
+            <em>2 max</em>
+          </label>
+        </div>
+        <p class="pdp-print-label">League Badge Selection</p>
+        <div id="print-pop-badges" class="pop-badges"></div>
+        <button type="submit" class="btn dark" id="done-print-pop">Done</button>
+      </form>
+    </div>
+  </dialog>
+
+  <div id="sheet-scrim" hidden></div>
+  <aside id="sheet" hidden aria-label="Personalize jersey">
+    <div class="sheet-handle"></div>
+    <header>
+      <div>
+        <h2>Add to bag</h2>
+      </div>
+      <button type="button" id="close-sheet" class="text-btn">Close</button>
+    </header>
+    <div id="sheet-preview"></div>
+    <form id="sheet-form">
+      <div class="pair">
+        <label class="field">Gender
+          <select id="sheet-gender"></select>
+        </label>
+        <label class="field">Age
+          <select id="sheet-age"></select>
+        </label>
+      </div>
+      <div class="pair">
+        <label class="field">Size
+          <select id="sheet-size"></select>
+        </label>
+        <label class="field">Colour
+          <select id="sheet-color"></select>
+        </label>
+      </div>
+      <p class="fine">Want a name or number? Customize the kit, or add print in the bag — name KES 200, number KES 200.</p>
+      <div class="sheet-math" id="sheet-math"></div>
+      <div class="sheet-actions">
+        <button type="button" class="btn line" id="sheet-customize">Customize kit</button>
+        <button type="submit" class="btn dark" id="sheet-add">Add to bag</button>
+      </div>
+    </form>
+  </aside>
+
+  <div id="alerts-scrim" hidden></div>
+  <aside id="alerts" hidden aria-label="Kit drop alerts">
+    <div class="sheet-handle"></div>
+    <header>
+      <div>
+        <h2>Kit updates</h2>
+        <p class="fine" id="alerts-club"></p>
+      </div>
+      <button type="button" id="close-alerts" class="text-btn">Close</button>
+    </header>
+    <form id="alerts-form">
+      <p>We’ll tell you when new kits land for this club. Meru stock first, then the rest of Kenya.</p>
+      <label class="field">Email
+        <input id="alert-email" type="email" placeholder="you@email.com" autocomplete="email">
+      </label>
+      <label class="field">WhatsApp
+        <input id="alert-phone" type="tel" inputmode="tel" placeholder="0711 000 000" autocomplete="tel">
+      </label>
+      <button type="submit" class="btn dark">Send me updates</button>
+    </form>
+  </aside>
+
+  <div class="chat-dock" id="chat-dock">
+    <section id="chat-panel" class="chat-panel" hidden aria-label="Customer service chat">
+      <header>
+        <div>
+          <strong>Customer service</strong>
+          <span>Meru shop · usually replies in a few minutes</span>
+        </div>
+        <button type="button" id="close-chat" aria-label="Close chat">×</button>
+      </header>
+      <div id="chat-log"></div>
+      <form id="chat-form">
+        <input id="chat-text" placeholder="Ask about size, delivery, prints…" autocomplete="off" aria-label="Message customer service">
+        <button type="submit" class="btn dark">Send</button>
+      </form>
+    </section>
+  </div>
+
+  <div id="pay-scrim" hidden></div>
+  <aside id="pay-box" hidden aria-label="Payment">
+    <div class="sheet-handle"></div>
+    <header>
+      <h2 id="pay-title">Pay</h2>
+      <button type="button" id="close-pay" class="text-btn">Close</button>
+    </header>
+    <div id="pay-body"></div>
+  </aside>
+
+  <div id="scan-scrim" hidden></div>
+  <aside id="scan-box" hidden aria-label="Scan your card">
+    <div class="sheet-handle"></div>
+    <header>
+      <h2>Scan your card</h2>
+      <button type="button" id="close-scan" class="text-btn">Close</button>
+    </header>
+    <p class="fine">Point the camera at the number. We’ll fill what we can; you can type the rest.</p>
+    <video id="scan-video" playsinline autoplay muted></video>
+    <canvas id="scan-canvas" hidden></canvas>
+    <p class="fine" id="scan-status"></p>
+    <button type="button" class="btn pay-now-go" id="scan-capture">Capture</button>
+    <button type="button" class="btn line" id="scan-cancel">Cancel</button>
+  </aside>
+
+  <div id="toast" class="toast" hidden role="status"></div>
+
+  <script src="kits.js?v=59" defer></script>
+  <script src="app.js?v=123" defer></script>
+</body>
+</html>
