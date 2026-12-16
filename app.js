@@ -2738,9 +2738,40 @@ async function sendGiftTransfer(form) {
     if (data.card) mergeWallet([data.card]);
     state.transferFor = "";
     renderWallet();
-    toast(data.message || `Code sent to ${email}`);
+    toast(data.message || "We emailed you a code. Key it in to confirm this transfer.");
   } catch {
     toast("Could not reach the shop to send the code.");
+  }
+}
+
+async function confirmGiftTransfer(form) {
+  if (!state.account) {
+    toast("Sign in to confirm this transfer.");
+    return;
+  }
+  const id = form.dataset.confirmForm;
+  const code = (new FormData(form).get("code") || "").toString().trim();
+  try {
+    const data = await payFetch("/api/gift/confirm", { method: "POST", body: { id, code } });
+    if (!data?.ok) return toast(data?.error || "That code did not match.");
+    if (data.card) mergeWallet([data.card]);
+    renderWallet();
+    toast(data.message || "Transfer confirmed.");
+  } catch {
+    toast("Could not reach the shop to confirm the transfer.");
+  }
+}
+
+async function cancelGiftTransfer(id) {
+  if (!state.account) return;
+  try {
+    const data = await payFetch("/api/gift/cancel", { method: "POST", body: { id } });
+    if (!data?.ok) return toast(data?.error || "Could not cancel.");
+    if (data.card) mergeWallet([data.card]);
+    renderWallet();
+    toast(data.message || "Transfer cancelled.");
+  } catch {
+    toast("Could not reach the shop to cancel.");
   }
 }
 
@@ -2791,7 +2822,7 @@ async function persistGift(card, extra = {}) {
       },
     });
     if (data?.ok && data.card) mergeWallet([data.card]);
-    if (data?.ok && extra.sendTo) toast(data.message || `Code sent to ${extra.sendTo}`);
+    if (data?.ok && extra.sendTo) toast(data.message || "We emailed you a code. Key it in to confirm this transfer.");
   } catch { /* keep the local card if the pay API is briefly down */ }
 }
 
@@ -2837,16 +2868,27 @@ function renderWallet() {
     host.innerHTML = "";
     return;
   }
-  host.innerHTML = `<div class="wallet-head"><div><p class="kicker">Nizu cards</p><h2>Your gift cards</h2></div><p class="fine">Transfer a card and we email the other person a code to key in under Gifts.</p></div>
+  host.innerHTML = `<div class="wallet-head"><div><p class="kicker">Nizu cards</p><h2>Your gift cards</h2></div><p class="fine">Transfer a card — we email you a code to confirm, then they get the same code to key in under Gifts.</p></div>
     <div class="wallet-list">${cards.map((card) => {
       const open = Boolean(state.revealed[card.id]);
       const sent = Boolean(card.sent);
+      const confirming = Boolean(card.confirming);
       const formOpen = state.transferFor === card.id;
+      const who = card.pendingName || card.pendingEmail || "them";
+      let meta = `Issued ${new Date(card.at).toLocaleDateString("en-KE", { day: "numeric", month: "short", year: "numeric" })}`;
+      if (confirming) meta = `We emailed you a code. Key it in to confirm the transfer to ${escapeXml(who)}.`;
+      if (sent) meta = `Transfer confirmed. Code sent to ${escapeXml(card.pendingEmail || "their email")}. Waiting for them to key it in.`;
       return `<article class="wallet-card${open ? "" : " wallet-hidden"}${sent ? " is-sent" : ""}" data-wallet="${card.id}">
-        ${nizuPlastic(card, { reveal: open && !sent })}
+        ${nizuPlastic(card, { reveal: open && !sent && !confirming })}
         <div class="wallet-meta">
-          <p class="fine">${sent ? `Code sent to ${escapeXml(card.pendingEmail || "their email")}. Waiting for them to key it in.` : `Issued ${new Date(card.at).toLocaleDateString("en-KE", { day: "numeric", month: "short", year: "numeric" })}`}</p>
-          ${sent ? "" : `<dl>
+          <p class="fine">${meta}</p>
+          ${sent ? "" : confirming ? `<form class="transfer-form" data-confirm-form="${card.id}">
+            <label class="field">Confirm code <input name="code" maxlength="24" required autocomplete="off" spellcheck="false" placeholder="NIZU-XXXX-XXXX"></label>
+            <div class="wallet-actions">
+              <button type="submit" class="btn dark">Confirm transfer</button>
+              <button type="button" class="btn line" data-cancel-transfer="${card.id}">Cancel</button>
+            </div>
+          </form>` : `<dl>
             <dt>Number</dt><dd class="wallet-secret">${open ? formatPan(card.pan) : maskPan(card.pan)}</dd>
             <dt>PIN</dt><dd class="wallet-secret">${open ? card.pin : "••••"}</dd>
             <dt>Balance</dt><dd>${money(card.balance)}</dd>
@@ -2858,8 +2900,8 @@ function renderWallet() {
           </div>
           ${formOpen ? `<form class="transfer-form" data-transfer-form="${card.id}">
             <label class="field">Their name <input name="name" maxlength="28" required placeholder="Who it’s for"></label>
-            <label class="field">Their email <input name="email" type="email" required placeholder="We’ll email them a code"></label>
-            <button type="submit" class="btn dark">Email the code</button>
+            <label class="field">Their email <input name="email" type="email" required placeholder="We’ll email you a confirm code"></label>
+            <button type="submit" class="btn dark">Email me the code</button>
           </form>` : ""}`}
         </div>
       </article>`;
@@ -2878,7 +2920,7 @@ function renderGifts() {
   const note = $("#gift-redeem-note");
   if (note) {
     note.textContent = signedIn
-      ? "Key in the code from the email we sent them."
+      ? "If someone transferred a card to you, key in the code from their email."
       : "Sign in, then key in the code from the email.";
   }
   if (!signedIn) {
@@ -5650,7 +5692,7 @@ function finishGiftPayment(pay) {
   state.orders.unshift(order);
   saveOrders();
   closePay();
-  toast(sendTo ? `Code sent to ${sendTo}` : `${money(product.price)} gift card is on your profile`);
+  toast(sendTo ? "We emailed you a code. Key it in on your gift cards to confirm the transfer." : `${money(product.price)} gift card is on your profile`);
   void notifyPaidOrder(order);
   setView("account");
 }
@@ -6131,6 +6173,11 @@ function bind() {
       const id = transferBtn.dataset.transferCard;
       state.transferFor = state.transferFor === id ? "" : id;
       renderWallet();
+      return;
+    }
+    const cancelTransfer = target.closest("[data-cancel-transfer]");
+    if (cancelTransfer) {
+      void cancelGiftTransfer(cancelTransfer.dataset.cancelTransfer);
       return;
     }
     const go = target.closest("[data-go]");
@@ -6658,6 +6705,12 @@ function bind() {
     void redeemGiftCode();
   });
   document.addEventListener("submit", (event) => {
+    const confirmForm = event.target.closest("[data-confirm-form]");
+    if (confirmForm) {
+      event.preventDefault();
+      void confirmGiftTransfer(confirmForm);
+      return;
+    }
     const form = event.target.closest("[data-transfer-form]");
     if (!form) return;
     event.preventDefault();

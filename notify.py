@@ -98,6 +98,11 @@ EMAIL = {
         "title": "A gift card for you",
         "lead": "Key the code in under Gifts after you sign in.",
     },
+    "gift-confirm": {
+        "subject": "Confirm your Nizu gift card transfer",
+        "title": "Confirm this transfer",
+        "lead": "Key the code in on your gift cards to send it.",
+    },
 }
 
 

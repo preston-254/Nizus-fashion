@@ -72,7 +72,9 @@ def normalize_code(value: str) -> str:
 
 
 def public_card(row: dict, *, mine: bool = True) -> dict:
-    pending = str(row.get("status") or "") == "pending"
+    status = str(row.get("status") or "active")
+    pending = status == "pending"
+    confirming = status == "confirming"
     return {
         "id": row["id"],
         "pan": row.get("pan") or "",
@@ -86,10 +88,11 @@ def public_card(row: dict, *, mine: bool = True) -> dict:
         "theme": row.get("theme") or _theme(int(row.get("amount") or 0)),
         "payRef": row.get("pay_ref") or "",
         "at": row.get("created_at") or "",
-        "status": row.get("status") or "active",
+        "status": status,
         "pendingEmail": row.get("pending_email") or "",
         "pendingName": row.get("pending_name") or "",
-        "sent": pending and mine,
+        "confirming": confirming and mine,
+        "sent": pending and not mine,
     }
 
 
@@ -99,7 +102,7 @@ def list_cards(user: dict) -> list[dict]:
     rows = fetchall(
         """
         SELECT * FROM gift_cards
-        WHERE (owner_user_id = ? OR (status = 'active' AND owner_email = ? AND owner_email != ''))
+        WHERE (owner_user_id = ? OR (status IN ('active', 'confirming') AND owner_email = ? AND owner_email != ''))
            OR (status = 'pending' AND (from_user_id = ? OR from_email = ?))
         ORDER BY created_at DESC
         """,
@@ -107,8 +110,9 @@ def list_cards(user: dict) -> list[dict]:
     )
     out = []
     for row in rows:
+        status = str(row.get("status") or "")
         mine = int(row.get("owner_user_id") or 0) == uid or (row.get("owner_email") or "").lower() == email
-        sent = str(row.get("status")) == "pending" and (
+        sent = status == "pending" and (
             int(row.get("from_user_id") or 0) == uid or (row.get("from_email") or "").lower() == email
         )
         if sent and not mine:
@@ -117,7 +121,7 @@ def list_cards(user: dict) -> list[dict]:
             card["pan"] = ""
             card["pin"] = ""
             out.append(card)
-        elif mine and str(row.get("status")) == "active":
+        elif mine and status in {"active", "confirming"}:
             out.append(public_card(row, mine=True))
     return out
 
@@ -201,6 +205,32 @@ def issue_card(user: dict, body: dict, *, paid: bool) -> dict:
     return {"ok": True, "card": public_card(row)}
 
 
+def _send_confirm_mail(
+    to_email: str, to_name: str, their_name: str, their_email: str, amount: int, code: str
+) -> bool:
+    shop = shop_public_url()
+    first = (to_name or "there").split(" ")[0]
+    who = their_name or their_email
+    extra = f"""
+      <p style="margin:0 0 12px;font-size:22px;font-weight:800">KES {int(amount):,}</p>
+      <p style="margin:0 0 12px">To send this Nizu gift card to {_esc_name(who)} ({_esc_name(their_email)}), key this code in on your gift cards. That confirms the transfer — then we email the same code to them.</p>
+      <p style="margin:0 0 16px;padding:14px 16px;background:#111;color:#fff;font-size:22px;letter-spacing:.12em;font-weight:800;text-align:center;border-radius:12px">{code}</p>
+      <p style="margin:0 0 12px;color:#667085;font-size:13px">Until you confirm, the card stays on your profile.</p>
+    """
+    EMAIL["gift-confirm"] = {
+        "subject": "Confirm your Nizu gift card transfer",
+        "title": "Confirm this transfer",
+        "lead": f"Key this code in on your gift cards to send it: {code}",
+    }
+    text, html = shop_email_html("gift-confirm", first, extra, show_arrivals=False)
+    text = (
+        f"Hi {first},\n\nTo send your KES {int(amount):,} Nizu gift card to {who} ({their_email}), "
+        f"key in this code on your gift cards:\n\n{code}\n\n"
+        f"That confirms the transfer. We then email the same code to them.\n{shop}\n"
+    )
+    return send_email(to_email, EMAIL["gift-confirm"]["subject"], text, html)
+
+
 def _send_code_mail(to_email: str, to_name: str, from_name: str, amount: int, code: str, note: str) -> bool:
     shop = shop_public_url()
     first = (to_name or "there").split(" ")[0]
@@ -265,7 +295,7 @@ def transfer_card(user: dict, body: dict) -> dict:
     if not row:
         return {"ok": False, "error": "That gift card is not on this account."}
     owner = int(row.get("owner_user_id") or 0) == uid or (row.get("owner_email") or "").lower() == mine_email
-    if not owner or str(row.get("status")) != "active":
+    if not owner or str(row.get("status") or "") not in {"active", "confirming"}:
         return {"ok": False, "error": "Only the person holding the card can transfer it."}
     if int(row.get("balance") or 0) < 1:
         return {"ok": False, "error": "This card has no balance left."}
@@ -275,18 +305,16 @@ def transfer_card(user: dict, body: dict) -> dict:
             execute(
                 """
                 UPDATE gift_cards
-                SET owner_user_id = NULL,
-                    owner_email = '',
-                    from_user_id = ?,
+                SET from_user_id = ?,
                     from_email = ?,
                     pending_email = ?,
                     pending_name = ?,
                     redeem_code = ?,
-                    status = 'pending',
-                    transferred_at = ?
+                    status = 'confirming',
+                    transferred_at = NULL
                 WHERE id = ?
                 """,
-                (uid, mine_email, to_email, to_name, code, iso(), card_id),
+                (uid, mine_email, to_email, to_name, code, card_id),
             )
             break
         except UniqueError:
@@ -294,7 +322,53 @@ def transfer_card(user: dict, body: dict) -> dict:
     else:
         return {"ok": False, "error": "Could not mint a unique code. Try again."}
     from_name = str(user.get("name") or "Someone")[:80]
-    mailed = _send_code_mail(to_email, to_name or to_email, from_name, int(row["amount"]), code, str(row.get("note") or ""))
+    mailed = _send_confirm_mail(mine_email, from_name, to_name or to_email, to_email, int(row["amount"]), code)
+    updated = fetchone("SELECT * FROM gift_cards WHERE id = ?", (card_id,))
+    card = public_card(updated or row, mine=True)
+    return {
+        "ok": True,
+        "card": card,
+        "email": mailed,
+        "sentTo": to_email,
+        "confirming": True,
+        "message": f"We emailed you a code. Key it in to confirm the transfer to {to_email}.",
+    }
+
+
+def confirm_transfer(user: dict, body: dict) -> dict:
+    card_id = str(body.get("id") or body.get("cardId") or "").strip()
+    code = normalize_code(body.get("code") or "")
+    if not card_id:
+        return {"ok": False, "error": "Pick the gift card you are sending."}
+    if not code:
+        return {"ok": False, "error": "Key in the code from the email we sent you."}
+    uid = int(user["id"])
+    mine_email = (user.get("email") or "").strip().lower()
+    row = fetchone("SELECT * FROM gift_cards WHERE id = ?", (card_id,))
+    if not row:
+        return {"ok": False, "error": "That gift card is not on this account."}
+    owner = int(row.get("owner_user_id") or 0) == uid or (row.get("owner_email") or "").lower() == mine_email
+    if not owner or str(row.get("status") or "") != "confirming":
+        return {"ok": False, "error": "This transfer is not waiting for your confirmation."}
+    if normalize_code(row.get("redeem_code") or "") != code:
+        return {"ok": False, "error": "That code did not match. Check the email we sent you."}
+    to_email = str(row.get("pending_email") or "").strip().lower()
+    to_name = str(row.get("pending_name") or "")
+    execute(
+        """
+        UPDATE gift_cards
+        SET owner_user_id = NULL,
+            owner_email = '',
+            status = 'pending',
+            transferred_at = ?
+        WHERE id = ?
+        """,
+        (iso(), card_id),
+    )
+    from_name = str(user.get("name") or "Someone")[:80]
+    mailed = _send_code_mail(
+        to_email, to_name or to_email, from_name, int(row["amount"]), code, str(row.get("note") or "")
+    )
     updated = fetchone("SELECT * FROM gift_cards WHERE id = ?", (card_id,))
     card = public_card(updated or row, mine=False)
     card["sent"] = True
@@ -305,8 +379,38 @@ def transfer_card(user: dict, body: dict) -> dict:
         "card": card,
         "email": mailed,
         "sentTo": to_email,
-        "message": f"Code sent to {to_email}. They key it in under Gifts after they sign in.",
+        "message": f"Transfer confirmed. We emailed the code to {to_email}. They key it in under Gifts.",
     }
+
+
+def cancel_transfer(user: dict, body: dict) -> dict:
+    card_id = str(body.get("id") or body.get("cardId") or "").strip()
+    if not card_id:
+        return {"ok": False, "error": "Pick the gift card to keep."}
+    uid = int(user["id"])
+    mine_email = (user.get("email") or "").strip().lower()
+    row = fetchone("SELECT * FROM gift_cards WHERE id = ?", (card_id,))
+    if not row:
+        return {"ok": False, "error": "That gift card is not on this account."}
+    owner = int(row.get("owner_user_id") or 0) == uid or (row.get("owner_email") or "").lower() == mine_email
+    if not owner or str(row.get("status") or "") != "confirming":
+        return {"ok": False, "error": "There is no transfer waiting to cancel."}
+    execute(
+        """
+        UPDATE gift_cards
+        SET from_user_id = NULL,
+            from_email = '',
+            pending_email = '',
+            pending_name = '',
+            redeem_code = NULL,
+            status = 'active',
+            transferred_at = NULL
+        WHERE id = ?
+        """,
+        (card_id,),
+    )
+    updated = fetchone("SELECT * FROM gift_cards WHERE id = ?", (card_id,))
+    return {"ok": True, "card": public_card(updated or row, mine=True), "message": "Transfer cancelled. The card is still yours."}
 
 
 def redeem_card(user: dict, body: dict) -> dict:
