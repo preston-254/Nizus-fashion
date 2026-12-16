@@ -13,4 +13,5 @@ __pycache__/
 .DS_Store
 Thumbs.db
 _crest_test.png
+_tmp_rugby/
 *.zip

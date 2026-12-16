@@ -3164,6 +3164,10 @@ body.account-open::after {
   background:
     linear-gradient(118deg, #0b3d22 0 50%, #e85d04 50%);
 }
+.kit-poster.is-boks .kit-poster-art {
+  background:
+    linear-gradient(118deg, #007a4d 0 58%, #fdb913 58% 82%, #007a4d 82%);
+}
 .kit-poster.is-chelsea,
 .kit-poster.is-arsenal,
 .kit-poster.is-united,
@@ -3172,7 +3176,8 @@ body.account-open::after {
 .kit-poster.is-newcastle,
 .kit-poster.is-inter,
 .kit-poster.is-kenya,
-.kit-poster.is-rugby { color: #fff; }
+.kit-poster.is-rugby,
+.kit-poster.is-boks { color: #fff; }
 .kit-poster.is-city { color: #12315a; }
 .kit-poster.is-madrid { color: #00529f; }
 .kit-poster.is-spurs { color: #132257; }

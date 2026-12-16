@@ -107,7 +107,7 @@ const LEAGUES = [
   { id: "ligue1", name: "Ligue 1", country: "France", color: "#12233f", logo: "images/leagues/ligue1.svg", note: "PSG · Marseille · Monaco · Lyon" },
   { id: "bundesliga", name: "Bundesliga", country: "Germany", color: "#d20515", logo: "images/badges/bundesliga.svg", note: "Bayern · Dortmund" },
   { id: "international", name: "International", country: "Nations", color: "#006600", logo: "images/leagues/international.svg", note: "Kenya · Morocco · Nigeria · Brazil" },
-  { id: "rugby", name: "Kenya Rugby", short: "Rugby", country: "Kenya", color: "#006B3F", logo: "images/leagues/international.svg", note: "Kenya Rugby Union · Harambee sevens" },
+  { id: "rugby", name: "Rugby", short: "Rugby", country: "World", color: "#006B3F", logo: "images/leagues/international.svg", note: "Kenya · Springboks · All Blacks · Six Nations · clubs" },
   { id: "spl", name: "Saudi Pro League", short: "Saudi", country: "Saudi Arabia", color: "#00a651", logo: "images/leagues/international.svg", note: "Al Nassr · Al Hilal" },
   { id: "nba", name: "NBA", country: "USA", color: "#111111", logo: "images/leagues/nba.svg", note: "Lakers · Bulls · Warriors" },
   { id: "mls", name: "MLS / Inter Miami", short: "MLS", country: "USA", color: "#f7b5cd", logo: "images/leagues/mls.svg", note: "Inter Miami" },
@@ -156,6 +156,25 @@ const CLUB_BADGES = {
   france: ["world"],
   kenya: ["afcon"],
   "kenya-rugby": [],
+  springboks: [],
+  "all-blacks": [],
+  "england-rugby": [],
+  "ireland-rugby": [],
+  "wales-rugby": [],
+  wallabies: [],
+  "france-rugby": [],
+  "scotland-rugby": [],
+  pumas: [],
+  "fiji-rugby": [],
+  leinster: [],
+  munster: [],
+  stormers: [],
+  crusaders: [],
+  harlequins: [],
+  sharks: [],
+  saracens: [],
+  "leicester-tigers": [],
+  bulls: [],
   morocco: ["afcon"],
   nigeria: ["afcon"],
   senegal: ["afcon"],
@@ -188,6 +207,11 @@ const CLUB_LEAGUE = {
   "inter-miami": "mls",
   brazil: "international", argentina: "international", france: "international", kenya: "international",
   "kenya-rugby": "rugby",
+  springboks: "rugby", "all-blacks": "rugby", "england-rugby": "rugby", "ireland-rugby": "rugby",
+  "wales-rugby": "rugby", wallabies: "rugby", "france-rugby": "rugby", "scotland-rugby": "rugby",
+  pumas: "rugby", "fiji-rugby": "rugby", leinster: "rugby", munster: "rugby", stormers: "rugby",
+  crusaders: "rugby", harlequins: "rugby", sharks: "rugby", saracens: "rugby",
+  "leicester-tigers": "rugby", bulls: "rugby",
   morocco: "international", nigeria: "international", senegal: "international", egypt: "international", "south-africa": "international",
   portugal: "international", spain: "international", germany: "international", england: "international",
   lakers: "nba", bulls: "nba", warriors: "nba",
@@ -222,7 +246,7 @@ const SEASONS = [
 const FILTER_TITLES = {
   all: { title: "Shop", note: "Jerseys, gym wear, balls and shoes from Tashmara Mall." },
   kits: { title: "Jerseys", note: "Club, nation and keeper shirts. Season sits on the price line." },
-  rugby: { title: "Rugby", note: "Kenya Rugby Union shirts. Home, away and white kits at this season price." },
+  rugby: { title: "Rugby", note: "Kenya, Springboks, All Blacks, Six Nations and club shirts at this season price." },
   brand: { title: "Brand tees", note: "Real crew tees and polo shirts you can print. 10+ KES 700, 25+ KES 600 each." },
   tshirt: { title: "Club kits", note: "Home, away and third shirts for clubs across the leagues." },
   jersey: { title: "Basketball", note: "NBA jerseys. Last season shirts are KES 500." },
@@ -320,6 +344,63 @@ const PRODUCTS = [
     color("home", "Home Sevens", "#006B3F", "#111111", "solid", "crew", "7", "images/jerseys/kenya-rugby/home.png"),
     color("away", "Away Orange", "#e85d04", "#111111", "solid", "v", "7", "images/jerseys/kenya-rugby/away.png"),
     color("third", "Away White", "#f4f4f4", "#141414", "solid", "crew", "7", "images/jerseys/kenya-rugby/third.png"),
+  ], "rugby", { kind: "tshirt", season: "26/27" }),
+  kit("springboks", "South Africa Springboks", "shirt", "nation", "Rugby", "RSA", "images/jerseys/rugby/springboks/home.png", [
+    color("home", "Home Green", "#007a4d", "#fdb913", "solid", "crew", "7", "images/jerseys/rugby/springboks/home.png"),
+  ], "rugby", { kind: "tshirt", season: "26/27" }),
+  kit("all-blacks", "New Zealand All Blacks", "shirt", "nation", "Rugby", "NZL", "images/jerseys/rugby/all-blacks/home.png", [
+    color("home", "Māori home", "#111111", "#f4f4f4", "solid", "v", "7", "images/jerseys/rugby/all-blacks/home.png"),
+  ], "rugby", { kind: "tshirt", season: "26/27" }),
+  kit("england-rugby", "England Rugby", "shirt", "nation", "Rugby", "ENG", "images/jerseys/rugby/england-rugby/home.png", [
+    color("home", "Home White", "#f4f4f4", "#cf0820", "solid", "crew", "7", "images/jerseys/rugby/england-rugby/home.png"),
+  ], "rugby", { kind: "tshirt", season: "26/27" }),
+  kit("ireland-rugby", "Ireland Rugby", "shirt", "nation", "Rugby", "IRE", "images/jerseys/rugby/ireland-rugby/home.png", [
+    color("home", "Home Green", "#169b62", "#f4f4f4", "solid", "crew", "7", "images/jerseys/rugby/ireland-rugby/home.png"),
+  ], "rugby", { kind: "tshirt", season: "26/27" }),
+  kit("wales-rugby", "Wales Rugby", "shirt", "nation", "Rugby", "WAL", "images/jerseys/rugby/wales-rugby/home.png", [
+    color("home", "Home Red", "#c8102e", "#f4f4f4", "solid", "v", "7", "images/jerseys/rugby/wales-rugby/home.png"),
+  ], "rugby", { kind: "tshirt", season: "26/27" }),
+  kit("wallabies", "Australia Wallabies", "shirt", "nation", "Rugby", "AUS", "images/jerseys/rugby/wallabies/home.png", [
+    color("home", "Home Gold", "#ffcd00", "#014c2a", "solid", "v", "7", "images/jerseys/rugby/wallabies/home.png"),
+  ], "rugby", { kind: "tshirt", season: "26/27" }),
+  kit("france-rugby", "France Rugby", "shirt", "nation", "Rugby", "FRA", "images/jerseys/rugby/france-rugby/home.png", [
+    color("home", "Home Blue", "#0055a4", "#de0023", "solid", "crew", "7", "images/jerseys/rugby/france-rugby/home.png"),
+  ], "rugby", { kind: "tshirt", season: "26/27" }),
+  kit("scotland-rugby", "Scotland Rugby", "shirt", "nation", "Rugby", "SCO", "images/jerseys/rugby/scotland-rugby/home.png", [
+    color("home", "Sevens Navy", "#1d3557", "#c77dff", "solid", "crew", "7", "images/jerseys/rugby/scotland-rugby/home.png"),
+  ], "rugby", { kind: "tshirt", season: "26/27" }),
+  kit("pumas", "Argentina Pumas", "shirt", "nation", "Rugby", "ARG", "images/jerseys/rugby/pumas/home.png", [
+    color("home", "Home Hoops", "#74acdf", "#f4f4f4", "hoops", "crew", "7", "images/jerseys/rugby/pumas/home.png"),
+  ], "rugby", { kind: "tshirt", season: "26/27" }),
+  kit("fiji-rugby", "Fiji Rugby", "shirt", "nation", "Rugby", "FIJ", "images/jerseys/rugby/fiji-rugby/home.png", [
+    color("home", "Home Black", "#111111", "#f4f4f4", "solid", "v", "7", "images/jerseys/rugby/fiji-rugby/home.png"),
+  ], "rugby", { kind: "tshirt", season: "26/27" }),
+  kit("leinster", "Leinster", "shirt", "league", "Rugby", "LEI", "images/jerseys/rugby/leinster/home.png", [
+    color("home", "Home Blue", "#0038a8", "#f4f4f4", "solid", "v", "7", "images/jerseys/rugby/leinster/home.png"),
+  ], "rugby", { kind: "tshirt", season: "26/27" }),
+  kit("munster", "Munster", "shirt", "league", "Rugby", "MUN", "images/jerseys/rugby/munster/home.png", [
+    color("home", "Home Red", "#c8102e", "#f4e5c2", "solid", "v", "7", "images/jerseys/rugby/munster/home.png"),
+  ], "rugby", { kind: "tshirt", season: "26/27" }),
+  kit("stormers", "Stormers", "shirt", "league", "Rugby", "STO", "images/jerseys/rugby/stormers/home.png", [
+    color("home", "Home Blue", "#1d4ed8", "#facc15", "solid", "v", "7", "images/jerseys/rugby/stormers/home.png"),
+  ], "rugby", { kind: "tshirt", season: "26/27" }),
+  kit("crusaders", "Crusaders", "shirt", "league", "Rugby", "CRU", "images/jerseys/rugby/crusaders/home.png", [
+    color("home", "Home Teal", "#334155", "#22d3ee", "solid", "crew", "7", "images/jerseys/rugby/crusaders/home.png"),
+  ], "rugby", { kind: "tshirt", season: "26/27" }),
+  kit("harlequins", "Harlequins", "shirt", "league", "Rugby", "HAR", "images/jerseys/rugby/harlequins/home.png", [
+    color("home", "Quarters", "#e11d48", "#7dd3fc", "panels", "crew", "7", "images/jerseys/rugby/harlequins/home.png"),
+  ], "rugby", { kind: "tshirt", season: "26/27" }),
+  kit("sharks", "Sharks", "shirt", "league", "Rugby", "SHA", "images/jerseys/rugby/sharks/home.png", [
+    color("home", "Home Black", "#111111", "#f97316", "solid", "crew", "7", "images/jerseys/rugby/sharks/home.png"),
+  ], "rugby", { kind: "tshirt", season: "26/27" }),
+  kit("saracens", "Saracens", "shirt", "league", "Rugby", "SAR", "images/jerseys/rugby/saracens/home.png", [
+    color("home", "Home Black", "#111111", "#dc2626", "solid", "crew", "7", "images/jerseys/rugby/saracens/home.png"),
+  ], "rugby", { kind: "tshirt", season: "26/27" }),
+  kit("leicester-tigers", "Leicester Tigers", "shirt", "league", "Rugby", "TIG", "images/jerseys/rugby/leicester-tigers/home.png", [
+    color("home", "Home Hoops", "#0f3d2e", "#c8102e", "hoops", "crew", "7", "images/jerseys/rugby/leicester-tigers/home.png"),
+  ], "rugby", { kind: "tshirt", season: "26/27" }),
+  kit("bulls", "Bulls", "shirt", "league", "Rugby", "BUL", "images/jerseys/rugby/bulls/home.png", [
+    color("home", "Home Blue", "#38bdf8", "#0b1d4a", "solid", "v", "7", "images/jerseys/rugby/bulls/home.png"),
   ], "rugby", { kind: "tshirt", season: "26/27" }),
   kit("nizu-tee", "Nizu", "crew tee", "brand", "Brand", "N", "images/shop/brand-tee-black.png", [
     color("home", "Black", "#141414", "#ffffff", "solid", "crew", ""),
@@ -946,6 +1027,25 @@ function attachLivePhotos() {
     chelsea: "images/jerseys/premier-league/chelsea/2026-27-home-front.png",
     kenya: "images/jerseys/international/kenya/home.png",
     "kenya-rugby": "images/jerseys/kenya-rugby/home.png",
+    springboks: "images/jerseys/rugby/springboks/home.png",
+    "all-blacks": "images/jerseys/rugby/all-blacks/home.png",
+    "england-rugby": "images/jerseys/rugby/england-rugby/home.png",
+    "ireland-rugby": "images/jerseys/rugby/ireland-rugby/home.png",
+    "wales-rugby": "images/jerseys/rugby/wales-rugby/home.png",
+    wallabies: "images/jerseys/rugby/wallabies/home.png",
+    "france-rugby": "images/jerseys/rugby/france-rugby/home.png",
+    "scotland-rugby": "images/jerseys/rugby/scotland-rugby/home.png",
+    pumas: "images/jerseys/rugby/pumas/home.png",
+    "fiji-rugby": "images/jerseys/rugby/fiji-rugby/home.png",
+    leinster: "images/jerseys/rugby/leinster/home.png",
+    munster: "images/jerseys/rugby/munster/home.png",
+    stormers: "images/jerseys/rugby/stormers/home.png",
+    crusaders: "images/jerseys/rugby/crusaders/home.png",
+    harlequins: "images/jerseys/rugby/harlequins/home.png",
+    sharks: "images/jerseys/rugby/sharks/home.png",
+    saracens: "images/jerseys/rugby/saracens/home.png",
+    "leicester-tigers": "images/jerseys/rugby/leicester-tigers/home.png",
+    bulls: "images/jerseys/rugby/bulls/home.png",
     "nizu-tee": "images/shop/brand-tee-black.png",
     "nizu-polo": "images/shop/brand-polo-black.png",
     "man-utd": "images/jerseys/premier-league/manchester-united/2026-27-home-front.png",
@@ -1413,6 +1513,25 @@ const SHOP_PHOTOS = {
     source: "shop",
     note: "Kenya Rugby Union white geometric shirt.",
   },
+  "springboks|26/27|home|front": { src: "images/jerseys/rugby/springboks/home.png", source: "shop", note: "Springboks home green." },
+  "all-blacks|26/27|home|front": { src: "images/jerseys/rugby/all-blacks/home.png", source: "shop", note: "New Zealand rugby home." },
+  "england-rugby|26/27|home|front": { src: "images/jerseys/rugby/england-rugby/home.png", source: "shop", note: "England Rugby home white." },
+  "ireland-rugby|26/27|home|front": { src: "images/jerseys/rugby/ireland-rugby/home.png", source: "shop", note: "Ireland Rugby home green." },
+  "wales-rugby|26/27|home|front": { src: "images/jerseys/rugby/wales-rugby/home.png", source: "shop", note: "Wales Rugby home red." },
+  "wallabies|26/27|home|front": { src: "images/jerseys/rugby/wallabies/home.png", source: "shop", note: "Wallabies home gold." },
+  "france-rugby|26/27|home|front": { src: "images/jerseys/rugby/france-rugby/home.png", source: "shop", note: "France Rugby home blue." },
+  "scotland-rugby|26/27|home|front": { src: "images/jerseys/rugby/scotland-rugby/home.png", source: "shop", note: "Scotland Rugby sevens navy." },
+  "pumas|26/27|home|front": { src: "images/jerseys/rugby/pumas/home.png", source: "shop", note: "Argentina Pumas home hoops." },
+  "fiji-rugby|26/27|home|front": { src: "images/jerseys/rugby/fiji-rugby/home.png", source: "shop", note: "Fiji Rugby home black." },
+  "leinster|26/27|home|front": { src: "images/jerseys/rugby/leinster/home.png", source: "shop", note: "Leinster home blue." },
+  "munster|26/27|home|front": { src: "images/jerseys/rugby/munster/home.png", source: "shop", note: "Munster home red." },
+  "stormers|26/27|home|front": { src: "images/jerseys/rugby/stormers/home.png", source: "shop", note: "Stormers home blue." },
+  "crusaders|26/27|home|front": { src: "images/jerseys/rugby/crusaders/home.png", source: "shop", note: "Crusaders home teal." },
+  "harlequins|26/27|home|front": { src: "images/jerseys/rugby/harlequins/home.png", source: "shop", note: "Harlequins quarters." },
+  "sharks|26/27|home|front": { src: "images/jerseys/rugby/sharks/home.png", source: "shop", note: "Sharks home black." },
+  "saracens|26/27|home|front": { src: "images/jerseys/rugby/saracens/home.png", source: "shop", note: "Saracens home black." },
+  "leicester-tigers|26/27|home|front": { src: "images/jerseys/rugby/leicester-tigers/home.png", source: "shop", note: "Leicester Tigers home hoops." },
+  "bulls|26/27|home|front": { src: "images/jerseys/rugby/bulls/home.png", source: "shop", note: "Bulls home blue." },
   "inter-miami|26/27|home|front": {
     src: "images/jerseys/clubs/inter-miami/home-front.png",
     source: "shop",
@@ -1542,7 +1661,7 @@ function kitStillInfo(product, color) {
   return { src: "", fromHex: product.colors?.[0]?.base || "#141414", dedicated: true };
 }
 
-const ASSET_V = "53";
+const ASSET_V = "54";
 function assetUrl(url) {
   if (!url) return url;
   if (url.startsWith("data:") || url.startsWith("blob:") || /^https?:/i.test(url) || url.startsWith("/")) return url;
@@ -2438,9 +2557,9 @@ function christmasOn() {
 
 const KIT_HERO_DARK = new Set(["city", "madrid", "spurs", "nassr", "miami"]);
 const KIT_HERO = [
-  ...(christmasOn() ? [{ id: "gifts", theme: "xmas", go: "gifts", banner: true, league: "", lines: ["MERRY", "CHRISTMAS"], season: "Gift a kit", cta: "Send a gift card", kit: "images/banners/christmas.jpg", cutout: false }] : []),
   { id: "kenya", theme: "kenya", league: "international", lines: ["HARAM", "BEE"], season: "Harambee Stars", cta: "Shop Kenya", kit: "images/banners/kits/kenya.png", cutout: true },
   { id: "kenya-rugby", theme: "rugby", league: "rugby", lines: ["KENYA", "RUGBY"], season: "Kenya Rugby Union", cta: "Shop rugby", kit: "images/banners/kits/kenya-rugby.png", cutout: true },
+  { id: "springboks", theme: "boks", league: "rugby", lines: ["SPRING", "BOKS"], season: "South Africa rugby", cta: "Shop Springboks", kit: "images/jerseys/rugby/springboks/home.png", cutout: true },
   { id: "chelsea", theme: "chelsea", league: "pl", lines: ["CHEL", "SEA"], season: "2026/27 jerseys", cta: "Shop Chelsea", kit: "images/banners/kits/chelsea.png", cutout: true },
   { id: "inter-miami", theme: "miami", league: "mls", lines: ["INTER", "MIAMI"], season: "2026/27 jerseys", cta: "Shop Inter Miami", kit: "images/banners/kits/inter-miami.png", cutout: true },
   { id: "man-utd", theme: "united", league: "pl", lines: ["MAN", "UNITED"], season: "2026/27 jerseys", cta: "Shop United", kit: "images/banners/kits/united.png", cutout: true },
@@ -2450,7 +2569,7 @@ const KIT_HERO = [
   { id: "tottenham", theme: "spurs", league: "pl", lines: ["TOTTEN", "HAM"], season: "Classic jerseys", cta: "Shop Spurs", kit: "images/banners/kits/tottenham.png", cutout: true },
   { id: "newcastle", theme: "newcastle", league: "pl", lines: ["NEW", "CASTLE"], season: "Classic jerseys", cta: "Shop Newcastle", kit: "images/banners/kits/newcastle.png", cutout: true },
   { id: "barcelona", theme: "barca", league: "laliga", lines: ["BARCE", "LONA"], season: "Classic jerseys", cta: "Shop Barcelona", kit: "images/banners/kits/barcelona.png", cutout: true },
-  { id: "real-madrid", theme: "madrid", league: "laliga", lines: ["REAL", "MADRID"], season: "2025/26 jerseys", cta: "Shop Real Madrid", kit: "images/jerseys/real-madrid.jpg", cutout: false },
+  { id: "real-madrid", theme: "madrid", league: "laliga", lines: ["REAL", "MADRID"], season: "2025/26 jerseys", cta: "Shop Real Madrid", kit: "images/banners/kits/madrid.png", cutout: true },
   { id: "inter", theme: "inter", league: "seriea", lines: ["INTER", "MILAN"], season: "Classic jerseys", cta: "Shop Inter", kit: "images/banners/kits/inter.png", cutout: true },
   { id: "al-nassr", theme: "nassr", league: "spl", lines: ["AL", "NASSR"], season: "Classic jerseys", cta: "Shop Al Nassr", kit: "images/banners/kits/al-nassr.png", cutout: true },
 ];
@@ -3165,9 +3284,8 @@ function renderRetro() {
 function paintChristmas() {
   const strip = $("#xmas-strip");
   if (!strip) return;
-  const on = christmasOn();
-  strip.hidden = !on;
-  strip.classList.toggle("is-on", on);
+  strip.hidden = true;
+  strip.classList.remove("is-on");
 }
 
 function renderHome() {
@@ -3190,7 +3308,7 @@ function renderHome() {
 
 const DEPT_CARDS = [
   { id: "kits", title: "Jerseys", note: "Club kits this season and last", image: "images/jerseys/premier-league/chelsea/2026-27-home-front.png" },
-  { id: "rugby", title: "Rugby", note: "Kenya Rugby Union shirts", image: "images/jerseys/kenya-rugby/home.png" },
+  { id: "rugby", title: "Rugby", note: "Kenya, nations and club shirts", image: "images/jerseys/kenya-rugby/home.png" },
   { id: "brand", title: "Brand tees", note: "Crew and polo. Print a name. Order in bulk", image: "images/shop/brand-tee-black.png" },
   { id: "gym", title: "Gym wear", note: "Sets, hoodies, bags", image: "images/shop/gym-set.jpg" },
   { id: "ball", title: "Balls", note: "Match, kids, indoor", image: "images/shop/ball-al-rihla.png" },
