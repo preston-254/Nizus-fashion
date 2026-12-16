@@ -427,11 +427,11 @@ const PRODUCTS = [
   kit("ball-ucl", "Champions League", "Ball", "ball", "", "UCL", "images/shop/ball-indoor.jpg", [
     color("home", "White / star", "#f4f4f4", "#0e1a4a", "solid", "crew", ""),
   ], "football", { kind: "ball", season: "25/26", price: 2200 }),
-  kit("ball-nba", "NBA", "Basketball", "ball", "", "NBA", "images/shop/ball-kids.jpg", [
-    color("home", "Orange", "#c2410c", "#111111", "solid", "crew", ""),
+  kit("ball-nba", "NBA", "Basketball", "ball", "", "NBA", "images/shop/ball-wilson-nba.png", [
+    color("home", "Wilson orange", "#c2410c", "#111111", "solid", "crew", "", "images/shop/ball-wilson-nba.png"),
   ], "basketball", { kind: "ball", season: "25/26", price: 2000 }),
-  kit("ball-train", "Training", "Football", "ball", "", "N", "images/shop/ball-kids.jpg", [
-    color("home", "White / black", "#f4f4f4", "#111111", "solid", "crew", ""),
+  kit("ball-train", "Mikasa", "Football", "ball", "", "N", "images/shop/ball-mikasa-ft5.png", [
+    color("home", "White / black", "#f4f4f4", "#111111", "solid", "crew", "", "images/shop/ball-mikasa-ft5.png"),
   ], "football", { kind: "ball", season: "26/27", price: 1200 }),
   kit("ball-afcon", "AFCON", "Match ball", "ball", "New", "CAF", "images/shop/ball-afcon.jpg", [
     color("home", "White / gold", "#f4f4f4", "#c8102e", "solid", "crew", ""),
@@ -442,9 +442,18 @@ const PRODUCTS = [
   kit("ball-indoor", "Futsal", "Indoor ball", "ball", "", "N", "images/shop/ball-indoor.jpg", [
     color("home", "Yellow / black", "#f5d000", "#111111", "solid", "crew", ""),
   ], "football", { kind: "ball", season: "26/27", price: 1500 }),
-  kit("shoe-fg", "Mercurial", "FG boots", "shoes", "New", "FG", "images/shop/shoe-fg.jpg", [
-    color("home", "Volt", "#c8ff00", "#111111", "solid", "crew", ""),
-    color("away", "Crimson", "#b91c1c", "#111111", "solid", "crew", ""),
+  kit("ball-wc", "FIFA World Cup", "Match ball", "ball", "New", "FIFA", "images/shop/ball-al-rihla.png", [
+    color("home", "Al Rihla", "#f4f4f4", "#2563eb", "solid", "crew", "", "images/shop/ball-al-rihla.png"),
+  ], "football", { kind: "ball", season: "25/26", price: 2000 }),
+  kit("ball-volley", "Mikasa", "Volleyball", "ball", "New", "MKS", "images/shop/ball-mikasa-volley.png", [
+    color("home", "Yellow / blue", "#f5d000", "#1d4ed8", "solid", "crew", "", "images/shop/ball-mikasa-volley.png"),
+  ], "volleyball", { kind: "ball", season: "26/27", price: 1800 }),
+  kit("shoe-fg", "Mercurial", "FG boots", "shoes", "New", "FG", "images/shop/shoe-mercurial.png", [
+    color("home", "Sunset Pink", "#ff4d6d", "#2dd4bf", "solid", "crew", "", "images/shop/shoe-mercurial.png"),
+  ], "football", { kind: "shoes", season: "26/27", price: SHOE_PRICE, shoeType: "fg" }),
+  kit("shoe-ag", "Phantom", "AG boots", "shoes", "New", "AG", "images/shop/shoe-phantom-pink.png", [
+    color("home", "Sunset Pink", "#ff8fab", "#111111", "solid", "crew", "", "images/shop/shoe-phantom-pink.png"),
+    color("away", "Mint", "#9ff0e0", "#ff4d6d", "solid", "crew", "", "images/shop/shoe-phantom-mint.png"),
   ], "football", { kind: "shoes", season: "26/27", price: SHOE_PRICE, shoeType: "fg" }),
   kit("shoe-street", "Street", "Trainers", "shoes", "", "ST", "images/shop/shoe-street.jpg", [
     color("home", "White", "#f4f4f4", "#111111", "solid", "crew", ""),
@@ -766,7 +775,6 @@ function addShopPad() {
     ], "football", { kind: "ball", season: CURRENT_SEASON, price }));
   });
   const shoes = [
-    ["shoe-ag", "Phantom", "AG boots", "images/shop/shoe-fg.jpg", "#111111", "#c8ff00", SHOE_PRICE, "fg"],
     ["shoe-street-navy", "Street", "Navy trainers", "images/shop/shoe-street.jpg", "#0b1d4a", "#f4f4f4", 4600, "trainers"],
     ["shoe-hoop-white", "Court", "Home hoop", "images/shop/shoe-hoop.jpg", "#f4f4f4", "#552583", 6000, "hoop"],
   ];
@@ -1530,7 +1538,7 @@ function kitStillInfo(product, color) {
   return { src: "", fromHex: product.colors?.[0]?.base || "#141414", dedicated: true };
 }
 
-const ASSET_V = "49";
+const ASSET_V = "51";
 function assetUrl(url) {
   if (!url) return url;
   if (url.startsWith("data:") || url.startsWith("blob:") || /^https?:/i.test(url) || url.startsWith("/")) return url;
@@ -2281,7 +2289,7 @@ function productHay(product) {
   const colors = (product.colors || []).map((color) => `${color.id} ${color.label}`).join(" ");
   const kindWords = {
     gym: "gym wear training compression hoodie tights joggers bag gloves",
-    ball: "ball balls football basketball match training futsal",
+    ball: "ball balls football basketball volleyball match training futsal mikasa wilson",
     shoes: "shoes boots trainers sneakers turf indoor running",
     shorts: "shorts",
     trousers: "trousers pants",
@@ -2926,8 +2934,8 @@ const DEPT_CARDS = [
   { id: "rugby", title: "Rugby", note: "Kenya Rugby Union shirts", image: "images/jerseys/kenya-rugby/home.png" },
   { id: "brand", title: "Brand tees", note: "Crew and polo. Print a name. Order in bulk", image: "images/shop/brand-tee-black.png" },
   { id: "gym", title: "Gym wear", note: "Sets, hoodies, bags", image: "images/shop/gym-set.jpg" },
-  { id: "ball", title: "Balls", note: "Match, kids, indoor", image: "images/shop/ball-afcon.jpg" },
-  { id: "shoes", title: "Shoes", note: "Boots, turf, trainers", image: "images/shop/shoe-fg.jpg" },
+  { id: "ball", title: "Balls", note: "Match, kids, indoor", image: "images/shop/ball-al-rihla.png" },
+  { id: "shoes", title: "Shoes", note: "Boots, turf, trainers", image: "images/shop/shoe-mercurial.png" },
   { id: "retro", title: "Retro", note: "Classic kits at 500", image: "images/jerseys/retro/man-utd.png" },
   { id: "shorts", title: "Shorts", note: "Finish the kit", image: "images/shop/chelsea-shorts.jpg" },
 ];
