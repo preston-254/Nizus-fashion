@@ -283,8 +283,8 @@ const PRODUCTS = [
     color("home", "Home Yellow", "#f5d000", "#003da5", "solid", "crew", "7"),
     color("away", "Away Blue", "#003da5", "#f5d000", "solid", "crew", "7"),
   ], "football", { kind: "tshirt", season: "25/26" }),
-  kit("inter-miami", "Inter Miami", "T-shirt", "league", "New", "MIA", "images/jerseys/clubs/inter-miami.jpg", [
-    color("home", "Home Pink", "#f7b5cd", "#111111", "solid", "v", "10"),
+  kit("inter-miami", "Inter Miami", "T-shirt", "league", "New", "MIA", "images/jerseys/clubs/inter-miami/home-front.png", [
+    color("home", "Home Pink", "#f7b5cd", "#111111", "solid", "crew", "10", "images/jerseys/clubs/inter-miami/home-front.png"),
     color("away", "Away Black", "#111111", "#f7b5cd", "solid", "v", "10"),
   ], "football", { kind: "tshirt", season: "26/27" }),
   kit("juventus", "Juventus", "T-shirt", "league", "", "JUV", "images/jerseys/juventus.png", [
@@ -669,7 +669,7 @@ function addExtraClubs() {
     tottenham: "images/jerseys/clubs/tottenham.png",
     newcastle: "images/jerseys/clubs/newcastle.png",
     inter: "images/jerseys/clubs/inter.png",
-    "inter-miami": "images/jerseys/clubs/inter-miami.jpg",
+    "inter-miami": "images/jerseys/clubs/inter-miami/home-front.png",
     lyon: "images/jerseys/lyon.png",
     napoli: "images/jerseys/napoli.png",
     "west-ham": "images/jerseys/west-ham.png",
@@ -946,7 +946,7 @@ function attachLivePhotos() {
     newcastle: "images/jerseys/clubs/newcastle.png",
     inter: "images/jerseys/clubs/inter.png",
     "al-nassr": "images/jerseys/clubs/al-nassr.png",
-    "inter-miami": "images/jerseys/clubs/inter-miami.jpg",
+    "inter-miami": "images/jerseys/clubs/inter-miami/home-front.png",
   };
   PRODUCTS.forEach((product) => {
     const src = map[product.id];
@@ -1401,6 +1401,16 @@ const SHOP_PHOTOS = {
     source: "shop",
     note: "Kenya Rugby Union white geometric shirt.",
   },
+  "inter-miami|26/27|home|front": {
+    src: "images/jerseys/clubs/inter-miami/home-front.png",
+    source: "shop",
+    note: "Inter Miami home pink front with crest and crown.",
+  },
+  "inter-miami|26/27|home|back": {
+    src: "images/jerseys/clubs/inter-miami/home-back.png",
+    source: "shop",
+    note: "Inter Miami home pink back. Freedom to Dream on the collar.",
+  },
 };
 function loadKitPhotos() {
   return loadJson("nizu-kit-photos", {});
@@ -1520,7 +1530,7 @@ function kitStillInfo(product, color) {
   return { src: "", fromHex: product.colors?.[0]?.base || "#141414", dedicated: true };
 }
 
-const ASSET_V = "47";
+const ASSET_V = "49";
 function assetUrl(url) {
   if (!url) return url;
   if (url.startsWith("data:") || url.startsWith("blob:") || /^https?:/i.test(url) || url.startsWith("/")) return url;
@@ -2413,7 +2423,7 @@ const KIT_HERO = [
   { id: "kenya", theme: "kenya", league: "international", lines: ["HARAM", "BEE"], season: "Harambee Stars", cta: "Shop Kenya", kit: "images/banners/kits/kenya.png", cutout: true },
   { id: "kenya-rugby", theme: "rugby", league: "rugby", lines: ["KENYA", "RUGBY"], season: "Kenya Rugby Union", cta: "Shop rugby", kit: "images/banners/kits/kenya-rugby.png", cutout: true },
   { id: "chelsea", theme: "chelsea", league: "pl", lines: ["CHEL", "SEA"], season: "2026/27 jerseys", cta: "Shop Chelsea", kit: "images/banners/kits/chelsea.png", cutout: true },
-  { id: "inter-miami", theme: "miami", league: "mls", lines: ["INTER", "MIAMI"], season: "2026/27 jerseys", cta: "Shop Inter Miami", kit: "images/banners/kits/inter-miami.jpg", cutout: true },
+  { id: "inter-miami", theme: "miami", league: "mls", lines: ["INTER", "MIAMI"], season: "2026/27 jerseys", cta: "Shop Inter Miami", kit: "images/banners/kits/inter-miami.png", cutout: true },
   { id: "man-utd", theme: "united", league: "pl", lines: ["MAN", "UNITED"], season: "2026/27 jerseys", cta: "Shop United", kit: "images/banners/kits/united.png", cutout: true },
   { id: "arsenal", theme: "arsenal", league: "pl", lines: ["ARSE", "NAL"], season: "2019/20 jerseys", cta: "Shop Arsenal", kit: "images/banners/kits/arsenal.png", cutout: true },
   { id: "liverpool", theme: "liverpool", league: "pl", lines: ["LIVER", "POOL"], season: "Classic jerseys", cta: "Shop Liverpool", kit: "images/banners/kits/liverpool.png", cutout: true },
@@ -3107,7 +3117,7 @@ function renderCustomizer() {
   const template = templateOf(design.templateId, product);
   const key = `${product.id}|${template.season}`;
   const singleGk = product.kind === "gk" && product.colors.length < 2;
-  const keepOwn = isBrand(product) || product.sport === "rugby" || product.id === "kenya";
+  const keepOwn = isBrand(product) || product.sport === "rugby" || product.id === "kenya" || product.id === "inter-miami";
   if (!singleGk && !keepOwn && typeof catalogKits === "function" && state.kitKey !== key) {
     state.kitKey = key;
     state.releasedKits = catalogKits(product, template.season);
@@ -3306,7 +3316,7 @@ function applyColorToDesign(product, color, opts = {}) {
 let kitLoadToken = 0;
 function queueSeasonKits(product, template) {
   if (!canPrint(product) || typeof fetchClubKits !== "function") return;
-  if (isBrand(product) || product.sport === "rugby" || product.id === "kenya") return;
+  if (isBrand(product) || product.sport === "rugby" || product.id === "kenya" || product.id === "inter-miami") return;
   if (product.kind === "gk" && product.colors.length < 2) return;
   const key = `${product.id}|${template.season}`;
   if (state.kitFetched === key) return;
