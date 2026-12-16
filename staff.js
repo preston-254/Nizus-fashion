@@ -14,7 +14,7 @@ const DESK_STATUSES = [
   { id: "dispatched", label: "Dispatched" },
   { id: "delivered", label: "Delivered" },
 ];
-const SKU_CLUBS = ["man-utd", "chelsea", "liverpool", "arsenal", "man-city", "kenya", "barcelona", "real-madrid"];
+const SKU_CLUBS = ["man-utd", "chelsea", "liverpool", "arsenal", "man-city", "kenya", "kenya-rugby", "nizu-tee", "barcelona", "real-madrid"];
 const SKU_SIZES = ["S", "M", "L", "XL"];
 
 function ean13Check(d12) {

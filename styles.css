@@ -2042,6 +2042,8 @@ body.menu-open::after {
   color: #1a2744;
   font-size: 15px;
 }
+#bulk-order { margin-top: 16px; }
+.card-actions [data-card-qty] { grid-column: 1 / -1; }
 .pdp-names {
   display: grid;
   grid-template-columns: 1.4fr 0.8fr;
@@ -2996,13 +2998,23 @@ body.account-open::after {
   text-transform: uppercase;
 }
 .kit-poster-name span { display: block; }
+.kit-poster.is-kenya .kit-poster-art {
+  background:
+    linear-gradient(118deg, #006B3F 0 46%, #bb0000 46% 68%, #111 68% 78%, #fff 78%);
+}
+.kit-poster.is-rugby .kit-poster-art {
+  background:
+    linear-gradient(118deg, #0b3d22 0 50%, #e85d04 50%);
+}
 .kit-poster.is-chelsea,
 .kit-poster.is-arsenal,
 .kit-poster.is-united,
 .kit-poster.is-liverpool,
 .kit-poster.is-barca,
 .kit-poster.is-newcastle,
-.kit-poster.is-inter { color: #fff; }
+.kit-poster.is-inter,
+.kit-poster.is-kenya,
+.kit-poster.is-rugby { color: #fff; }
 .kit-poster.is-city { color: #12315a; }
 .kit-poster.is-madrid { color: #00529f; }
 .kit-poster.is-spurs { color: #132257; }

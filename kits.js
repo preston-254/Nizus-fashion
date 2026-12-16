@@ -35,6 +35,7 @@ const CLUB_API = {
   "argentina": { id: "111514", q: "Argentina", slug: "argentina", badge: "https://flagcdn.com/w160/ar.png" },
   "france": { id: "133957", q: "France", slug: "france", badge: "https://flagcdn.com/w160/fr.png" },
   "kenya": { id: "148340", q: "Kenya", slug: "kenya", badge: "https://flagcdn.com/w160/ke.png" },
+  "kenya-rugby": { q: "Kenya Rugby", slug: "", badge: "https://flagcdn.com/w160/ke.png" },
   "lakers": { id: "134860", q: "Los Angeles Lakers", slug: "", badge: "https://a.espncdn.com/i/teamlogos/nba/500/lal.png" },
   "bulls": { id: "134865", q: "Chicago Bulls", slug: "", badge: "https://a.espncdn.com/i/teamlogos/nba/500/chi.png" },
   "warriors": { id: "134870", q: "Golden State Warriors", slug: "", badge: "https://a.espncdn.com/i/teamlogos/nba/500/gs.png" },
@@ -324,8 +325,9 @@ const SEASON_LOOKS = {
 };
 
 function stillOf(file, base, accent, pattern = "solid", neck = "v") {
-  const name = String(file).replace(/\.jpe?g$/i, ".png");
-  return { src: `images/jerseys/${name}`, base, accent, pattern, neck };
+  const nested = String(file).includes("/");
+  const name = nested ? file : String(file).replace(/\.jpe?g$/i, ".png");
+  return { src: nested ? name : `images/jerseys/${name}`, base, accent, pattern, neck };
 }
 
 const KIT_STILLS = {
@@ -355,8 +357,10 @@ const KIT_STILLS = {
   "argentina|third": stillOf("argentina-third.jpg", "#f4f4f4", "#74acdf", "panels", "v"),
   "france|away": stillOf("france-away.jpg", "#f4f4f4", "#2133e0", "panels", "crew"),
   "france|third": stillOf("france-third.jpg", "#bb1e2d", "#f4f4f4", "solid", "crew"),
-  "kenya|away": stillOf("kenya-away.jpg", "#f4f4f4", "#000000"),
-  "kenya|third": stillOf("kenya-third.jpg", "#141414", "#006600", "panels", "v"),
+  "kenya|away": stillOf("images/jerseys/international/kenya/away.png", "#f4f4f4", "#006B3F"),
+  "kenya|third": stillOf("images/jerseys/international/kenya/third.png", "#e85d04", "#111111"),
+  "kenya-rugby|away": stillOf("images/jerseys/kenya-rugby/away.png", "#e85d04", "#111111"),
+  "kenya-rugby|third": stillOf("images/jerseys/kenya-rugby/third.png", "#f4f4f4", "#141414"),
 };
 
 const kitApiCache = new Map();
@@ -417,7 +421,7 @@ function catalogKits(product, season) {
       neck,
       number: stock.number || fallback[0]?.number || "",
       season,
-      image: still?.src || "",
+      image: stock.image || still?.src || "",
       stillBase: still?.base || "",
       body: slug ? commonsUrl(`Kit_body_${slug}.png`) : "",
       sleeveL: slug ? commonsUrl(`Kit_left_arm_${slug}.png`) : "",

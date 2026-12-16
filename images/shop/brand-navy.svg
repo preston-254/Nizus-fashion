@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 720">
+  <rect width="600" height="720" fill="#eef1f6"/>
+  <path fill="#0b1d4a" d="M168 108c22-2 46 14 62 36l28-52c22-28 122-28 144 0l28 52c16-22 40-38 62-36l92 62-42 62-32-18v412H150V214l-32 18-42-62z"/>
+  <path fill="none" stroke="#071433" stroke-width="3" d="M258 96c28 38 56 38 84 0"/>
+  <text x="300" y="254" text-anchor="middle" font-family="Arial,sans-serif" font-size="16" font-weight="700" fill="#fff" opacity=".3">N</text>
+</svg>

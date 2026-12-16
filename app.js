@@ -1,6 +1,9 @@
 const BASE_PRICE = 1400;
 const NAME_FEE = 200;
 const NUMBER_FEE = 200;
+const BRAND_PRICE = 800;
+const BRAND_BULK_10 = 700;
+const BRAND_BULK_25 = 600;
 const SHOP = {
   name: "Nizu's Fashion",
   address: "Shop B25, Tashmara Mall, Meru",
@@ -78,6 +81,8 @@ const SHOE_SIZES = ["38", "39", "40", "41", "42", "43", "44", "45"];
 const FILTERS = [
   { id: "all", label: "All" },
   { id: "kits", label: "Jerseys" },
+  { id: "rugby", label: "Rugby" },
+  { id: "brand", label: "Brand tees" },
   { id: "tshirt", label: "Club kits" },
   { id: "jersey", label: "Basketball" },
   { id: "gk", label: "Keepers" },
@@ -94,7 +99,7 @@ const FILTERS = [
   { id: "women", label: "Women" },
   { id: "kids", label: "Kids" },
 ];
-const KIND_RANK = { tshirt: 0, jersey: 1, gk: 2, gym: 3, ball: 4, shoes: 5, shorts: 6, trousers: 7, gift: 8 };
+const KIND_RANK = { tshirt: 0, jersey: 1, gk: 2, brand: 2.5, gym: 3, ball: 4, shoes: 5, shorts: 6, trousers: 7, gift: 8 };
 const LEAGUES = [
   { id: "pl", name: "Premier League", short: "Premier League", country: "England", color: "#3d195b", logo: "images/leagues/pl-mark.svg", note: "United · Chelsea · Liverpool · Arsenal · City · Spurs · Newcastle" },
   { id: "laliga", name: "La Liga", country: "Spain", color: "#ee8700", logo: "images/leagues/laliga.svg", note: "Barcelona · Real Madrid · Atlético · Sevilla" },
@@ -102,6 +107,7 @@ const LEAGUES = [
   { id: "ligue1", name: "Ligue 1", country: "France", color: "#12233f", logo: "images/leagues/ligue1.svg", note: "PSG · Marseille · Monaco · Lyon" },
   { id: "bundesliga", name: "Bundesliga", country: "Germany", color: "#d20515", logo: "images/badges/bundesliga.svg", note: "Bayern · Dortmund" },
   { id: "international", name: "International", country: "Nations", color: "#006600", logo: "images/leagues/international.svg", note: "Kenya · Morocco · Nigeria · Brazil" },
+  { id: "rugby", name: "Kenya Rugby", short: "Rugby", country: "Kenya", color: "#006B3F", logo: "images/leagues/international.svg", note: "Kenya Rugby Union · Harambee sevens" },
   { id: "spl", name: "Saudi Pro League", short: "Saudi", country: "Saudi Arabia", color: "#00a651", logo: "images/leagues/international.svg", note: "Al Nassr · Al Hilal" },
   { id: "nba", name: "NBA", country: "USA", color: "#111111", logo: "images/leagues/nba.svg", note: "Lakers · Bulls · Warriors" },
   { id: "mls", name: "MLS / Inter Miami", short: "MLS", country: "USA", color: "#f7b5cd", logo: "images/leagues/mls.svg", note: "Inter Miami" },
@@ -149,6 +155,7 @@ const CLUB_BADGES = {
   argentina: ["world"],
   france: ["world"],
   kenya: ["afcon"],
+  "kenya-rugby": [],
   morocco: ["afcon"],
   nigeria: ["afcon"],
   senegal: ["afcon"],
@@ -180,6 +187,7 @@ const CLUB_LEAGUE = {
   leipzig: "bundesliga", frankfurt: "bundesliga", stuttgart: "bundesliga", wolfsburg: "bundesliga",
   "inter-miami": "mls",
   brazil: "international", argentina: "international", france: "international", kenya: "international",
+  "kenya-rugby": "rugby",
   morocco: "international", nigeria: "international", senegal: "international", egypt: "international", "south-africa": "international",
   portugal: "international", spain: "international", germany: "international", england: "international",
   lakers: "nba", bulls: "nba", warriors: "nba",
@@ -214,6 +222,8 @@ const SEASONS = [
 const FILTER_TITLES = {
   all: { title: "Shop", note: "Jerseys, gym wear, balls and shoes from Tashmara Mall." },
   kits: { title: "Jerseys", note: "Club, nation and keeper shirts. Season sits on the price line." },
+  rugby: { title: "Rugby", note: "Kenya Rugby Union shirts. Home, away and white kits at this season price." },
+  brand: { title: "Brand tees", note: "Plain tees you can print with a name or slogan. 10+ KES 700, 25+ KES 600 each." },
   tshirt: { title: "Club kits", note: "Home, away and third shirts for clubs across the leagues." },
   jersey: { title: "Basketball", note: "NBA jerseys. Last season shirts are KES 500." },
   gk: { title: "Keepers", note: "Goalkeeper shirts. This season KES 1,400, older seasons KES 500." },
@@ -235,6 +245,7 @@ const TEMPLATES = [
   { id: "pl-25", label: "25/26 Premier League", season: "25/26", sport: "football", note: "Name sits high on the back. Number below. Chest stays clean.", nameY: 96, numberY: 158, nameSize: 17, numberSize: 72, tracking: 3, frontNumber: false },
   { id: "pl-26", label: "26/27 Club World", season: "26/27", sport: "football", note: "Wider back letters. Number centred. No name on the front.", nameY: 94, numberY: 156, nameSize: 16, numberSize: 70, tracking: 3.5, frontNumber: false },
   { id: "nba", label: "NBA court", season: "25/26", sport: "basketball", note: "Name on the back. Number on the front and the back.", nameY: 88, numberY: 154, nameSize: 14, numberSize: 68, tracking: 2.5, frontNumber: true },
+  { id: "brand", label: "Brand tee", season: "open", sport: "brand", note: "Print a name, company or slogan on the chest. Number is optional.", nameY: 118, numberY: 168, nameSize: 18, numberSize: 44, tracking: 2, frontNumber: true },
 ];
 
 const PRODUCTS = [
@@ -300,10 +311,24 @@ const PRODUCTS = [
     color("home", "Les Bleus", "#2133e0", "#f4f4f4", "solid", "crew", "10"),
     color("away", "Away White", "#f4f4f4", "#2133e0", "panels", "crew", "10"),
   ], "football", { kind: "tshirt", season: "26/27" }),
-  kit("kenya", "Kenya Harambee Stars", "T-shirt", "nation", "AFCON", "KEN", "images/jerseys/kenya.png", [
-    color("home", "Harambee Red", "#bb0000", "#006600", "panels", "v", "12"),
-    color("away", "Away White", "#f4f4f4", "#000000", "solid", "v", "12"),
+  kit("kenya", "Kenya Harambee Stars", "T-shirt", "nation", "AFCON", "KEN", "images/jerseys/international/kenya/home.jpg", [
+    color("home", "Home Green", "#006B3F", "#ffffff", "solid", "v", "12", "images/jerseys/international/kenya/home.jpg"),
+    color("away", "Away White", "#f4f4f4", "#006B3F", "solid", "v", "12", "images/jerseys/international/kenya/away.png"),
+    color("third", "Third Orange", "#e85d04", "#111111", "solid", "v", "12", "images/jerseys/international/kenya/third.png"),
   ], "football", { kind: "tshirt", season: "26/27" }),
+  kit("kenya-rugby", "Kenya Rugby Union", "shirt", "league", "Rugby", "KRU", "images/jerseys/kenya-rugby/home.png", [
+    color("home", "Home Sevens", "#006B3F", "#111111", "solid", "crew", "7", "images/jerseys/kenya-rugby/home.png"),
+    color("away", "Away Orange", "#e85d04", "#111111", "solid", "v", "7", "images/jerseys/kenya-rugby/away.png"),
+    color("third", "Away White", "#f4f4f4", "#141414", "solid", "crew", "7", "images/jerseys/kenya-rugby/third.png"),
+  ], "rugby", { kind: "tshirt", season: "26/27" }),
+  kit("nizu-tee", "Nizu", "brand tee", "brand", "Brand", "N", "images/shop/brand-white.svg", [
+    color("home", "White", "#f4f4f4", "#111111", "solid", "crew", "", "images/shop/brand-white.svg"),
+    color("away", "Black", "#141414", "#ffffff", "solid", "crew", "", "images/shop/brand-black.svg"),
+    color("third", "Kenya Green", "#006B3F", "#ffffff", "solid", "crew", "", "images/shop/brand-green.svg"),
+    color("red", "Harambee Red", "#bb0000", "#ffffff", "solid", "crew", "", "images/shop/brand-red.svg"),
+    color("navy", "Navy", "#0b1d4a", "#ffffff", "solid", "crew", "", "images/shop/brand-navy.svg"),
+    color("orange", "Orange", "#e85d04", "#ffffff", "solid", "crew", "", "images/shop/brand-orange.svg"),
+  ], "brand", { kind: "brand", season: "open", price: BRAND_PRICE, plain: true }),
   kit("utd-gk", "Manchester United", "GK kit", "league", "GK", "MU", "images/jerseys/utd-gk.png", [
     color("home", "Keeper Orange", "#ff6a00", "#141414", "solid", "crew", "1"),
     color("away", "Keeper Green", "#7cfc00", "#141414", "solid", "crew", "1"),
@@ -899,6 +924,9 @@ addSeasonCatalog();
 function attachLivePhotos() {
   const map = {
     chelsea: "images/jerseys/premier-league/chelsea/2026-27-home-front.png",
+    kenya: "images/jerseys/international/kenya/home.jpg",
+    "kenya-rugby": "images/jerseys/kenya-rugby/home.png",
+    "nizu-tee": "images/shop/brand-white.svg",
     "man-utd": "images/jerseys/premier-league/manchester-united/2026-27-home-front.png",
     liverpool: "images/banners/kits/liverpool.png",
     arsenal: "images/banners/kits/arsenal.png",
@@ -970,9 +998,25 @@ async function loadDiscounts() {
     }
   } catch { /* shop still uses season prices */ }
 }
+function isBrand(product) {
+  return product?.kind === "brand" || product?.group === "brand";
+}
+function brandUnitPrice(qty) {
+  const n = Math.max(1, Number(qty) || 1);
+  if (n >= 25) return BRAND_BULK_25;
+  if (n >= 10) return BRAND_BULK_10;
+  return BRAND_PRICE;
+}
+function bulkQtyOptions(selected) {
+  return [1, 5, 10, 15, 20, 25, 50, 100].map((n) => {
+    const unit = brandUnitPrice(n);
+    const label = n === 1 ? `1 tee · ${money(unit)}` : `${n} tees · ${money(unit)} each`;
+    return `<option value="${n}" ${Number(selected) === n ? "selected" : ""}>${label}</option>`;
+  }).join("");
+}
 function canPrint(product) {
   if (product?.group === "retro") return RETRO_PRINTABLE.has(product.retroCut);
-  return product && (product.kind === "tshirt" || product.kind === "jersey" || product.kind === "gk");
+  return product && (product.kind === "tshirt" || product.kind === "jersey" || product.kind === "gk" || isBrand(product));
 }
 function clubKey(product) {
   if (!product) return "";
@@ -1072,8 +1116,8 @@ function favButton(clubId, team) {
 function updatesFor(clubId) {
   return CLUB_UPDATES[clubId] || [{ date: "Soon", text: "We’ll ping you when the next kit lands in Meru." }];
 }
-function color(id, label, base, accent, pattern, neck, number) {
-  return { id, label, base, accent, pattern, neck, number };
+function color(id, label, base, accent, pattern, neck, number, image) {
+  return { id, label, base, accent, pattern, neck, number, image: image || "" };
 }
 function defaultDesign() {
   const first = PRODUCTS[0].colors[0];
@@ -1089,6 +1133,7 @@ function defaultDesign() {
     size: "M",
     gender: "men",
     age: "adult",
+    qty: 1,
     colorId: first.id,
     crest: PRODUCTS[0].crest,
     templateId: templateForProduct(PRODUCTS[0]).id,
@@ -1102,7 +1147,7 @@ function migrateCart(items) {
     const printName = item.printName || "";
     const number = item.number || item.preview?.number || "";
     let kitPrice = item.kitPrice;
-    if (product) kitPrice = product.price;
+    if (product) kitPrice = isBrand(product) ? brandUnitPrice(item.qty || 1) : product.price;
     else if (kitPrice === 4500) kitPrice = BASE_PRICE;
     kitPrice = kitPrice || BASE_PRICE;
     const print = printCost(printName, number);
@@ -1317,6 +1362,36 @@ const SHOP_PHOTOS = {
     source: "shop",
     note: "Back photo supplied for the Manchester United 26/27 third shirt.",
   },
+  "kenya|26/27|home|front": {
+    src: "images/jerseys/international/kenya/home.jpg",
+    source: "shop",
+    note: "Harambee Stars home green with Federation crest.",
+  },
+  "kenya|26/27|away|front": {
+    src: "images/jerseys/international/kenya/away.png",
+    source: "shop",
+    note: "Harambee Stars away white.",
+  },
+  "kenya|26/27|third|front": {
+    src: "images/jerseys/international/kenya/third.png",
+    source: "shop",
+    note: "Harambee Stars third orange.",
+  },
+  "kenya-rugby|26/27|home|front": {
+    src: "images/jerseys/kenya-rugby/home.png",
+    source: "shop",
+    note: "Kenya Rugby Union World Cup Sevens home.",
+  },
+  "kenya-rugby|26/27|away|front": {
+    src: "images/jerseys/kenya-rugby/away.png",
+    source: "shop",
+    note: "Kenya Rugby Union SportPesa away.",
+  },
+  "kenya-rugby|26/27|third|front": {
+    src: "images/jerseys/kenya-rugby/third.png",
+    source: "shop",
+    note: "Kenya Rugby Union white geometric shirt.",
+  },
 };
 function loadKitPhotos() {
   return loadJson("nizu-kit-photos", {});
@@ -1433,7 +1508,7 @@ function kitStillInfo(product, color) {
   return { src: "", fromHex: product.colors?.[0]?.base || "#141414", dedicated: true };
 }
 
-const ASSET_V = "44";
+const ASSET_V = "45";
 function assetUrl(url) {
   if (!url) return url;
   if (url.startsWith("data:") || url.startsWith("blob:") || /^https?:/i.test(url) || url.startsWith("/")) return url;
@@ -1456,7 +1531,9 @@ function tintedShot(product, toHex, extras = {}) {
 }
 
 function sportOf(product) {
-  return product?.sport === "basketball" ? "basketball" : "football";
+  if (product?.sport === "basketball") return "basketball";
+  if (isBrand(product) || product?.sport === "brand") return "brand";
+  return "football";
 }
 function templatesFor(product) {
   const sport = sportOf(product);
@@ -2123,20 +2200,24 @@ function productCard(product, extras = {}) {
     ? optionList(SHOE_SIZES, "42")
     : optionList(sizesFor(state.design.age), "M");
   const colorOptions = optionList(product.colors, selected.id, (c) => c.id, (c) => c.label);
+  const brand = isBrand(product);
+  const still = kitStillInfo(product, selected);
   const customize = !gift && canPrint(product)
-    ? `<button type="button" class="btn line" data-customize="${product.id}">Customize</button>`
+    ? `<button type="button" class="btn line" data-customize="${product.id}">${brand ? "Brand this tee" : "Customize"}</button>`
     : "";
-  const action = `<button type="button" class="btn dark" data-add="${product.id}">${gift ? "Buy gift card" : "Add to bag"}</button>`;
+  const action = `<button type="button" class="btn dark" data-add="${product.id}">${gift ? "Buy gift card" : brand ? "Add bulk / bag" : "Add to bag"}</button>`;
   return `<article class="card" data-id="${product.id}">
     <div class="card-visual" data-open="${product.id}">
-      ${product.verifiedOnly ? shotFor(product, cardSeason(product), selected.id) : productShot(product)}
+      ${product.verifiedOnly ? shotFor(product, cardSeason(product), selected.id) : productShot(product, "", "", still.src || product.image)}
       ${gift || product.verifiedOnly ? "" : sponsorOverlay(product, selected)}
       ${product.dealPercent ? `<span class="pill deal">${product.dealPercent}% off</span>` : product.tag && product.tag !== product.season && product.tag !== "Last season" ? `<span class="pill">${product.tag}</span>` : ""}
       ${canFollow(product) ? favButton(clubKey(product), product.team) : ""}
     </div>
     <div class="card-meta">
       <h3>${gift ? `Gift card · ${money(product.price)}` : product.name}</h3>
-      <p class="price">${gift ? "Spend on any kit" : product.dealPercent
+      <p class="price">${gift ? "Spend on any kit" : brand
+        ? `${money(product.price)} each · 10+ ${money(BRAND_BULK_10)} · 25+ ${money(BRAND_BULK_25)}`
+        : product.dealPercent
         ? `${money(product.price)} · ${product.season || ""}<span class="was">was ${money(product.listPrice || BASE_PRICE)}</span>`
         : isOldKit(product)
         ? `${money(product.price)} · ${product.season}<span class="was">was ${money(BASE_PRICE)}</span>`
@@ -2146,6 +2227,7 @@ function productCard(product, extras = {}) {
     ${extras.hideActions || gift ? (gift && !extras.hideActions ? `<div class="card-actions">${action}</div>` : "") : `<div class="card-actions">
       ${ball ? "" : `<select data-card-size aria-label="Size for ${product.name}">${sizeOptions}</select>`}
       ${product.colors.length > 1 ? `<select data-card-color aria-label="Colour for ${product.name}">${colorOptions}</select>` : ""}
+      ${brand ? `<select data-card-qty aria-label="How many ${product.name}">${bulkQtyOptions(1)}</select>` : ""}
       ${customize}${action}
     </div>`}
   </article>`;
@@ -2231,7 +2313,7 @@ function filteredProducts() {
       product.sport === filter ||
       (product.group === filter && filter !== "retro");
     const matchShoe = filter !== "shoes" || state.shoeType === "all" || product.shoeType === state.shoeType;
-    const matchSeason = state.season === "all" || product.kind === "gift" || ["gym", "ball", "shoes"].includes(product.kind) || product.group === "retro" || product.season === state.season;
+    const matchSeason = state.season === "all" || product.kind === "gift" || isBrand(product) || ["gym", "ball", "shoes"].includes(product.kind) || product.group === "retro" || product.season === state.season;
     const matchLeague = !state.league || leagueOf(product) === state.league;
     const matchClub = !state.club || clubKey(product) === state.club;
     return matchQuery && matchFilter && matchShoe && matchSeason && matchLeague && matchClub;
@@ -2316,6 +2398,8 @@ function renderPlBanner() {
 
 const KIT_HERO_DARK = new Set(["city", "madrid", "spurs", "nassr", "miami"]);
 const KIT_HERO = [
+  { id: "kenya", theme: "kenya", league: "international", lines: ["HARAM", "BEE"], season: "Harambee Stars", cta: "Shop Kenya", kit: "images/jerseys/international/kenya/home.jpg", cutout: true },
+  { id: "kenya-rugby", theme: "rugby", league: "rugby", lines: ["KENYA", "RUGBY"], season: "Kenya Rugby Union", cta: "Shop rugby", kit: "images/jerseys/kenya-rugby/home.png", cutout: true },
   { id: "chelsea", theme: "chelsea", league: "pl", lines: ["CHEL", "SEA"], season: "2026/27 jerseys", cta: "Shop Chelsea", kit: "images/banners/kits/chelsea.png", cutout: true },
   { id: "inter-miami", theme: "miami", league: "mls", lines: ["INTER", "MIAMI"], season: "2026/27 jerseys", cta: "Shop Inter Miami", kit: "images/banners/kits/inter-miami.jpg", cutout: true },
   { id: "man-utd", theme: "united", league: "pl", lines: ["MAN", "UNITED"], season: "2026/27 jerseys", cta: "Shop United", kit: "images/banners/kits/united.png", cutout: true },
@@ -2811,6 +2895,8 @@ function renderHome() {
 
 const DEPT_CARDS = [
   { id: "kits", title: "Jerseys", note: "Club kits this season and last", image: "images/jerseys/premier-league/chelsea/2026-27-home-front.png" },
+  { id: "rugby", title: "Rugby", note: "Kenya Rugby Union shirts", image: "images/jerseys/kenya-rugby/home.png" },
+  { id: "brand", title: "Brand tees", note: "Print a name. Order in bulk", image: "images/shop/brand-white.svg" },
   { id: "gym", title: "Gym wear", note: "Sets, hoodies, bags", image: "images/shop/gym-set.jpg" },
   { id: "ball", title: "Balls", note: "Match, kids, indoor", image: "images/shop/ball-afcon.jpg" },
   { id: "shoes", title: "Shoes", note: "Boots, turf, trainers", image: "images/shop/shoe-fg.jpg" },
@@ -3003,7 +3089,8 @@ function renderCustomizer() {
   const template = templateOf(design.templateId, product);
   const key = `${product.id}|${template.season}`;
   const singleGk = product.kind === "gk" && product.colors.length < 2;
-  if (!singleGk && typeof catalogKits === "function" && state.kitKey !== key) {
+  const keepOwn = isBrand(product) || product.sport === "rugby" || product.id === "kenya";
+  if (!singleGk && !keepOwn && typeof catalogKits === "function" && state.kitKey !== key) {
     state.kitKey = key;
     state.releasedKits = catalogKits(product, template.season);
     state.kitNote = `Reading ${product.team} ${template.season} kits…`;
@@ -3014,15 +3101,36 @@ function renderCustomizer() {
   state.printOn = printOn;
   const liveDesign = printOn ? design : { ...design, name: "", number: "" };
   paintStage(product, liveDesign);
-  const kitPrice = product.price || BASE_PRICE;
-  const chosenBadges = syncBadges(product);
+  const brand = isBrand(product);
+  const qty = brand ? Math.max(1, Number(design.qty || $("#bulk-qty")?.value || 1)) : 1;
+  if (brand) state.design.qty = qty;
+  const kitPrice = brand ? brandUnitPrice(qty) : (product.price || BASE_PRICE);
+  const chosenBadges = brand ? [] : syncBadges(product);
   const badgeFee = badgeFeeOf(chosenBadges);
   const extra = (printOn ? printCost(design.name, design.number) : 0) + badgeFee;
   const title = $("#custom-title");
   if (title) title.textContent = product.team;
   const priceEl = $("#custom-price");
-  if (priceEl) priceEl.textContent = money(kitPrice + extra);
+  if (priceEl) {
+    const unit = kitPrice + extra;
+    priceEl.textContent = qty > 1 ? `${money(unit * qty)} · ${qty} × ${money(unit)}` : money(unit);
+  }
   const printFee = printOn ? printCost(design.name, design.number) : 0;
+  $("#badge-label")?.toggleAttribute("hidden", brand);
+  $("#badge-picks")?.toggleAttribute("hidden", brand);
+  document.querySelector(".pdp-or")?.toggleAttribute("hidden", brand);
+  $("#bulk-order")?.toggleAttribute("hidden", !brand);
+  if ($("#print-label")) $("#print-label").textContent = brand ? "Brand this tee" : "Add name and number";
+  if ($("#open-print-pop")) $("#open-print-pop").textContent = brand ? "Place the print" : "Customise on the shirt";
+  if ($("#name")) $("#name").placeholder = brand ? "Company / slogan" : "Enter name";
+  if ($("#bulk-qty") && brand) $("#bulk-qty").innerHTML = bulkQtyOptions(qty);
+  if ($("#bulk-note")) {
+    $("#bulk-note").textContent = qty >= 25
+      ? `${qty} tees at ${money(kitPrice)} each.`
+      : qty >= 10
+      ? `${qty} tees at ${money(kitPrice)} each. 25+ drop to ${money(BRAND_BULK_25)}.`
+      : `1–9 tees ${money(BRAND_PRICE)} each. 10+ ${money(BRAND_BULK_10)}. 25+ ${money(BRAND_BULK_25)}. Print extra per shirt.`;
+  }
   const seasonSelect = $("#catalog-season");
   if (seasonSelect) {
     const seasons = seasonsFor(product);
@@ -3035,13 +3143,15 @@ function renderCustomizer() {
   }
   const colorSelect = $("#color-select");
   if (colorSelect) colorSelect.parentElement.hidden = kits.length < 2;
-  $("#price-note").textContent = [
-    `Name ${money(NAME_FEE)} · number ${money(NUMBER_FEE)}`,
-    printFee ? `print ${money(printFee)}` : "plain print",
-    badgeFee ? `${chosenBadges.map((id) => badgeById(id).name).join(" + ")} ${money(badgeFee)}` : "",
-  ].filter(Boolean).join(" · ");
+  $("#price-note").textContent = brand
+    ? [`Slogan ${money(NAME_FEE)} · number ${money(NUMBER_FEE)}`, printFee ? `print ${money(printFee)}` : "plain tee", `${qty} × ${money(kitPrice)}`].join(" · ")
+    : [
+      `Name ${money(NAME_FEE)} · number ${money(NUMBER_FEE)}`,
+      printFee ? `print ${money(printFee)}` : "plain print",
+      badgeFee ? `${chosenBadges.map((id) => badgeById(id).name).join(" + ")} ${money(badgeFee)}` : "",
+    ].filter(Boolean).join(" · ");
   const badgeHost = $("#badge-picks");
-  if (badgeHost) {
+  if (badgeHost && !brand) {
     const options = badgesFor(product);
     const chosen = new Set(chosenBadges);
     badgeHost.innerHTML = options.map((badge) => {
@@ -3073,7 +3183,7 @@ function renderCustomizer() {
         <span class="kit-thumb">
           ${productShot(product, "kit-thumb-img", filter, still.src)}
         </span>
-        <span class="kit-pick-copy"><strong>${c.label}</strong><em>${template.season}</em></span>
+        <span class="kit-pick-copy"><strong>${c.label}</strong><em>${brand ? "Plain tee" : template.season}</em></span>
       </button>`;
     }).join("");
   }
@@ -3178,6 +3288,7 @@ function applyColorToDesign(product, color, opts = {}) {
 let kitLoadToken = 0;
 function queueSeasonKits(product, template) {
   if (!canPrint(product) || typeof fetchClubKits !== "function") return;
+  if (isBrand(product) || product.sport === "rugby" || product.id === "kenya") return;
   if (product.kind === "gk" && product.colors.length < 2) return;
   const key = `${product.id}|${template.season}`;
   if (state.kitFetched === key) return;
@@ -3224,6 +3335,7 @@ function useProduct(id, colorId, opts = {}) {
     if (!sizesFor(state.design.age).includes(state.design.size)) state.design.size = sizesFor(state.design.age)[0];
   }
   state.printOn = Boolean(opts.printOn || product.legend);
+  if (opts.qty) state.design.qty = Math.max(1, Number(opts.qty) || 1);
   syncBadges(product);
   if (product.legend) {
     state.design.name = product.legend.name;
@@ -3354,6 +3466,7 @@ function addConfiguredKit(opts = {}) {
     preview,
     kitPrice: product.price,
     kind: product.kind,
+    qty: isBrand(product) ? Math.max(1, Number($("#bulk-qty")?.value || sheet.qty || 1)) : 1,
     badgeId: sheetBadges[0] || "none",
     badgeIds: sheetBadges,
     badgePrice: badgeFeeOf(sheetBadges),
@@ -3459,7 +3572,8 @@ function cartItemImage(item) {
   const season = item.season || product.season || CURRENT_SEASON;
   const slot = item.colorId || "home";
   const record = photoRecord(product, season, slot, "front");
-  const src = (record?.src && !isInventedFile(record.src)) ? record.src : product.image;
+  const still = kitStillInfo(product, colorway(product, slot));
+  const src = (record?.src && !isInventedFile(record.src)) ? record.src : (still.src || product.image);
   return publicShopImage(src);
 }
 function addToBag(item, quiet) {
@@ -3468,7 +3582,10 @@ function addToBag(item, quiet) {
   const print = printCost(item.printName, item.number);
   const badgePrice = item.badgePrice || 0;
   const product = findProduct(item.productId);
-  const kitPrice = item.kitPrice || product?.price || BASE_PRICE;
+  const qty = Math.max(1, Number(item.qty) || 1);
+  const kitPrice = isBrand(product)
+    ? brandUnitPrice(qty)
+    : (item.kitPrice || product?.price || BASE_PRICE);
   const line = {
     id: `${item.productId}-${item.size}-${item.printName}-${item.number}-${Date.now()}`,
     productId: item.productId,
@@ -3482,7 +3599,7 @@ function addToBag(item, quiet) {
     age: item.age,
     printName: item.printName,
     number: item.number,
-    qty: 1,
+    qty: Math.max(1, Number(item.qty) || 1),
     letters,
     digits,
     print,
@@ -3574,6 +3691,8 @@ function paintBagTotals() {
 }
 
 function repriceLine(item) {
+  const product = findProduct(item.productId);
+  if (isBrand(product)) item.kitPrice = brandUnitPrice(item.qty);
   item.letters = lettersOf(item.printName);
   item.digits = digitsOf(item.number);
   item.print = printCost(item.printName, item.number);
@@ -3733,6 +3852,7 @@ function changeQty(id, delta) {
   if (!item) return;
   item.qty += delta;
   if (item.qty < 1) state.cart = state.cart.filter((line) => line.id !== id);
+  else repriceLine(item);
   saveBag();
   renderBag();
 }
@@ -5866,6 +5986,7 @@ function bind() {
       useProduct(customize.dataset.customize, $("[data-card-color]", card)?.value, {
         size: $("[data-card-size]", card)?.value,
         printOn: true,
+        qty: $("[data-card-qty]", card)?.value,
       });
       return;
     }
@@ -5895,6 +6016,7 @@ function bind() {
         preview: previewFrom(product, color),
         kitPrice: product.price,
         kind: product.kind,
+        qty: isBrand(product) ? Math.max(1, Number($("[data-card-qty]", card)?.value || 1)) : 1,
       }, true);
       flyKitToBag(card.querySelector(".card-visual, img") || card, () => {
         if (document.body.dataset.view === "customize") setView("home");
@@ -6098,9 +6220,27 @@ function bind() {
         const color = colorway(product, cardColor.value);
         const visual = card.querySelector(".card-visual");
         const img = visual?.querySelector("img");
-        const tint = tintAttrs(product.colors[0].base, color.base);
-        if (img) img.style.filter = tint.filter === "none" ? "" : tint.filter;
+        const still = kitStillInfo(product, color);
+        if (img && still.src) {
+          img.src = assetUrl(still.src);
+          const tint = still.dedicated ? { filter: "none" } : tintAttrs(still.fromHex || product.colors[0].base, color.base);
+          img.style.filter = tint.filter === "none" ? "" : tint.filter;
+        } else if (img) {
+          const tint = tintAttrs(product.colors[0].base, color.base);
+          img.style.filter = tint.filter === "none" ? "" : tint.filter;
+        }
         visual?.querySelector(".kit-wash")?.remove();
+      }
+    }
+    const cardQty = event.target.closest("[data-card-qty]");
+    if (cardQty) {
+      const card = cardQty.closest(".card");
+      const product = findProduct(card?.dataset.id);
+      const price = card?.querySelector(".price");
+      if (product && price && isBrand(product)) {
+        const n = Number(cardQty.value) || 1;
+        const unit = brandUnitPrice(n);
+        price.textContent = `${money(unit)} each · ${n} tee${n === 1 ? "" : "s"}`;
       }
     }
     const line = event.target.closest(".cart-item");
@@ -6240,6 +6380,10 @@ function bind() {
     renderCustomizer();
     renderPrintPop(false);
     rememberPrint();
+  });
+  $("#bulk-qty")?.addEventListener("change", () => {
+    state.design.qty = Number($("#bulk-qty").value) || 1;
+    renderCustomizer();
   });
   $("#done-custom")?.addEventListener("click", () => {
     $("#print-pop")?.close();
