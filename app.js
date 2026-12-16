@@ -1508,7 +1508,7 @@ function kitStillInfo(product, color) {
   return { src: "", fromHex: product.colors?.[0]?.base || "#141414", dedicated: true };
 }
 
-const ASSET_V = "45";
+const ASSET_V = "46";
 function assetUrl(url) {
   if (!url) return url;
   if (url.startsWith("data:") || url.startsWith("blob:") || /^https?:/i.test(url) || url.startsWith("/")) return url;
@@ -2784,9 +2784,15 @@ function paintGiftPayReady() {
   const pay = $("#gift-pay-now");
   const err = giftPayReady();
   const product = giftBuyProduct();
-  if (ready) ready.textContent = err || (state.payLive.mpesa
-    ? `Live ${state.payLive.provider} · ${state.checkout.pay === "card" ? "Visa / Mastercard" : "M-Pesa STK on your phone"}`
-    : "M-Pesa STK needs live IntaSend or Daraja keys in .env");
+  if (ready) {
+    ready.textContent = err || (state.checkout.pay === "card"
+      ? (state.payLive.card
+        ? "Visa / Mastercard on IntaSend. You leave the shop, pay, then come back."
+        : "Card needs IntaSend live keys (ISPubKey_live_ / ISSecretKey_live_) in .env.")
+      : (state.payLive.mpesa
+        ? `M-Pesa STK on your phone · ${state.payLive.mpesaProvider || state.payLive.provider}`
+        : "M-Pesa STK needs live IntaSend or Daraja keys in .env"));
+  }
   if (pay) {
     pay.disabled = Boolean(err);
     pay.textContent = product ? `Pay ${money(product.price)}` : "Pay";
@@ -4953,6 +4959,14 @@ function renderPayBox(phase, extra = {}) {
   const method = state.checkout.pay;
   if (title) title.textContent = method === "card" ? "Card payment" : "M-Pesa";
   if (phase === "wait") {
+    if (method === "card") {
+      body.innerHTML = `
+        <p class="pay-wait">${extra.message || "Opening secure card checkout…"}</p>
+        <p class="fine">Visa and Mastercard are taken by IntaSend. This shop never stores a card number.</p>
+        <button type="button" class="btn dark" data-pay-confirm>I've paid</button>
+        <button type="button" class="btn line" id="pay-cancel">Cancel</button>`;
+      return;
+    }
     body.innerHTML = `
       <div class="stk" data-stk>
         <div class="stk-phone">
@@ -4984,45 +4998,13 @@ function renderPayBox(phase, extra = {}) {
     return;
   }
   if (method === "card") {
-    const saved = extra.cvvOnly ? savedCardById(state.checkout.cardId) : null;
-    if (saved) {
-      body.innerHTML = `
-        <div class="plastic-preview">${payPlasticHtml(saved)}</div>
-        <p class="fine">Confirm with CVV to pay ${money(amount)} on •••• ${escapeXml(saved.last4)}.</p>
-        <label class="field">CVV
-          <input id="card-cvv" inputmode="numeric" autocomplete="cc-csc" placeholder="•••" maxlength="4">
-        </label>
-        <p class="fine" id="pay-err"></p>
-        <button type="button" class="btn pay-now-go" data-pay-go>Pay Now</button>`;
-      return;
-    }
     body.innerHTML = `
-      <div id="plastic-preview" class="plastic-preview">${payPlasticHtml()}</div>
-      <button type="button" class="scan-card-btn" id="scan-card-btn"><span aria-hidden="true">📷</span> Scan your card</button>
-      <label class="field">Cardholder name
-        <input id="card-name" autocomplete="cc-name" value="${escapeXml(state.checkout.name)}">
-      </label>
-      <label class="field">Card number
-        <span class="card-num-wrap">
-          <input id="card-num" inputmode="numeric" autocomplete="cc-number" placeholder="•••• •••• •••• ••••" maxlength="23">
-          <span id="card-brand-mark" class="card-brand-mark" aria-hidden="true"></span>
-        </span>
-      </label>
-      <div class="pair">
-        <label class="field">Valid Through
-          <input id="card-exp" inputmode="numeric" autocomplete="cc-exp" placeholder="MM/YY" maxlength="5">
-        </label>
-        <label class="field">CVV
-          <input id="card-cvv" inputmode="numeric" autocomplete="cc-csc" placeholder="•••" maxlength="4">
-        </label>
-      </div>
-      <label class="check save-card-check">
-        <input type="checkbox" id="save-card" checked>
-        <span>Save Your Card Details</span>
-      </label>
+      <p class="fine">${state.payLive.card
+        ? `Pay ${money(amount)} with Visa or Mastercard on IntaSend. Nizu never sees the card number.`
+        : "Card checkout needs IntaSend live keys in .env, then restart python server.py."}</p>
       <p class="fine" id="pay-err"></p>
-      <button type="button" class="btn pay-now-go" data-pay-go>Pay Now</button>`;
-    paintPlasticPreview();
+      <button type="button" class="btn pay-now-go" data-pay-go>Pay with card</button>
+      <button type="button" class="btn line" id="pay-cancel">Cancel</button>`;
     return;
   }
   body.innerHTML = `
@@ -5036,6 +5018,7 @@ function renderPayBox(phase, extra = {}) {
 function pollUntilPaid(ref, pay) {
   clearTimeout(payPollTimer);
   const started = Date.now();
+  const limit = pay.method === "card" ? 300000 : 120000;
   const tick = async () => {
     if ($("#pay-box")?.hidden) return;
     try {
@@ -5052,8 +5035,8 @@ function pollUntilPaid(ref, pay) {
         return;
       }
     } catch { /* keep waiting */ }
-    if (Date.now() - started > 120000) {
-      toast("Still waiting for the till. You can confirm after you enter your PIN.");
+    if (Date.now() - started > limit) {
+      toast(pay.method === "card" ? "Still waiting for IntaSend. Tap I’ve paid after the card page finishes." : "Still waiting for the till. You can confirm after you enter your PIN.");
       return;
     }
     payPollTimer = window.setTimeout(tick, 2000);
@@ -5199,22 +5182,12 @@ function renderCardDesk() {
   if (!desk) return;
   const cardPay = state.checkout.pay === "card";
   desk.hidden = !cardPay;
-  if (!cardPay) return;
-  const host = $("#saved-cards");
-  const cards = loadSavedCards();
-  if (host) {
-    if (!cards.length) {
-      host.innerHTML = `<div class="saved-card is-ghost" aria-hidden="true"></div>
-        <div class="saved-card is-empty"><span>No saved cards yet</span></div>
-        <div class="saved-card is-ghost" aria-hidden="true"></div>`;
-    } else {
-      const ghosts = `<div class="saved-card is-ghost" aria-hidden="true"></div>`;
-      host.innerHTML = ghosts + cards.map(savedCardTile).join("") + ghosts;
-    }
+  const note = $("#card-live-note");
+  if (note) {
+    note.textContent = state.payLive.card
+      ? "Pay Now opens a secure IntaSend page. Nizu never sees your card number."
+      : "Card is off until live IntaSend keys are in .env (ISPubKey_live_ and ISSecretKey_live_), then restart python server.py.";
   }
-  const form = $("#card-new");
-  if (form) form.hidden = !state.checkout.addingCard;
-  paintPlasticPreview();
   const total = $("#pay-total-amt");
   if (total) total.textContent = money(payAmount());
 }
@@ -5355,88 +5328,120 @@ async function captureCardScan() {
   if (status) status.textContent = "Could not read the number. Try closer, or type it.";
   toast("Could not read the card. Type the number.");
 }
+function stashPendingPay(ref) {
+  try {
+    sessionStorage.setItem("nizu-pending-pay", JSON.stringify({
+      ref,
+      gift: Boolean(state.payingGift),
+      giftBuy: state.giftBuy || "",
+      checkout: { ...state.checkout },
+      cart: state.cart,
+      at: Date.now(),
+    }));
+  } catch { /* private mode */ }
+}
+function loadPendingPay() {
+  try {
+    const row = JSON.parse(sessionStorage.getItem("nizu-pending-pay") || "null");
+    if (!row?.ref) return null;
+    if (Date.now() - Number(row.at || 0) > 30 * 60 * 1000) {
+      sessionStorage.removeItem("nizu-pending-pay");
+      return null;
+    }
+    return row;
+  } catch {
+    return null;
+  }
+}
+function clearPendingPay() {
+  try { sessionStorage.removeItem("nizu-pending-pay"); } catch { /* ignore */ }
+}
+function cardRedirectUrl(ref) {
+  const shop = String(state.payLive.shopUrl || "").replace(/\/$/, "");
+  const href = shop.startsWith("https://") ? `${shop}/` : location.href;
+  const url = new URL(href, location.origin);
+  url.searchParams.set("pay", "card");
+  url.searchParams.set("ref", ref);
+  url.hash = "";
+  return url.toString();
+}
 async function startLiveCard() {
+  await fetchPayConfig();
+  if (!state.payLive.card) {
+    toast("Add IntaSend live keys in .env for real Visa / Mastercard.");
+    return false;
+  }
   const amount = payAmount();
   const email = (state.payingGift ? $("#gift-email")?.value : state.account?.email) || "care@nizusfashion.co.ke";
   const ref = `CD${Date.now().toString().slice(-8)}`;
+  openPay();
   renderPayBox("wait", { message: "Opening secure card checkout…" });
   try {
     const data = await payFetch("/api/pay/card", {
       method: "POST",
+      timeout: 25000,
       body: {
         amount,
         email,
+        phone: state.checkout.phone || state.account?.phone || "",
         name: state.checkout.name || state.account?.name || "Nizu customer",
         reference: ref,
-        redirect: `${location.origin}${location.pathname}`,
+        redirect: cardRedirectUrl(ref),
       },
     });
-    if (!data.ok) {
-      if (data.sandbox) return false;
-      toast(data.error || "Card checkout failed.");
+    if (!data?.ok) {
+      toast(data?.error || "Card checkout failed.");
       renderPayBox("form");
       return true;
     }
     state.payRef = data.ref;
-    if (data.url) window.open(data.url, "_blank", "noopener");
-    renderPayBox("wait", { message: "Finish card payment in the new window. This box updates when the till confirms." });
+    stashPendingPay(data.ref);
+    if (data.url) {
+      location.assign(data.url);
+      return true;
+    }
+    renderPayBox("wait", { message: "Finish card payment. This box updates when IntaSend confirms." });
     pollUntilPaid(data.ref, { method: "card", hint: "Card" });
     return true;
   } catch {
-    if (state.payLive.card) {
-      toast("Could not reach the payment server. Start python server.py.");
-      renderPayBox("form");
-      return true;
-    }
-    return false;
+    toast("Could not reach the payment server. Start python server.py.");
+    renderPayBox("form");
+    return true;
   }
 }
 async function startCardPay() {
-  if (state.payLive.card) {
-    await startLiveCard();
-    return;
-  }
-  const saved = savedCardById(state.checkout.cardId);
-  const form = readCardForm();
-  const errEl = $("#pay-err");
-  const err = cardFormError(form, { cvvOnly: Boolean(saved) && !state.checkout.addingCard });
-  if (err) {
-    if (errEl) errEl.textContent = err;
-    else toast(err);
-    if (!$("#pay-box") || $("#pay-box").hidden) {
-      openPay();
-      if (saved) renderPayBox("form", { cvvOnly: true });
-    }
-    return;
-  }
-  if (!saved && form.save) persistSavedCard({ pan: form.pan, expiry: form.exp, holder: form.holder });
-  const last4 = saved ? saved.last4 : form.pan.slice(-4);
-  openPay();
-  renderPayBox("wait", { message: "Charging your card…" });
-  window.setTimeout(() => {
-    if ($("#pay-box")?.hidden) return;
-    finishPayment({ method: "card", ref: `CD${Date.now().toString().slice(-8)}`, hint: `•••• ${last4}` });
-  }, 2200);
+  await startLiveCard();
 }
 function beginCardCheckout() {
-  if (state.payLive.card) {
-    openPay();
-    startLiveCard();
-    return;
+  startLiveCard();
+}
+function resumeCardReturn() {
+  const params = new URLSearchParams(location.search);
+  const pending = loadPendingPay();
+  const ref = params.get("ref") || pending?.ref || "";
+  const cardReturn = params.get("pay") === "card" || Boolean(pending?.ref);
+  if (!cardReturn || !ref) return;
+  if (pending?.checkout) Object.assign(state.checkout, pending.checkout);
+  if (Array.isArray(pending?.cart) && pending.cart.length) {
+    state.cart = pending.cart;
+    saveBag();
+    paintBagCount();
   }
-  const saved = savedCardById(state.checkout.cardId);
-  if (saved) {
-    openPay();
-    renderPayBox("form", { cvvOnly: true });
-    return;
+  if (pending?.gift) {
+    state.payingGift = true;
+    state.giftBuy = pending.giftBuy || state.giftBuy;
   }
-  if (state.checkout.addingCard || $("#card-num")?.value) {
-    startCardPay();
-    return;
+  state.checkout.pay = "card";
+  state.payRef = ref;
+  openPay();
+  renderPayBox("wait", { message: "Checking your card payment with IntaSend…" });
+  pollUntilPaid(ref, { method: "card", hint: "Card" });
+  if (params.get("pay") === "card") {
+    params.delete("pay");
+    params.delete("ref");
+    const next = `${location.pathname}${params.toString() ? `?${params}` : ""}${location.hash || ""}`;
+    history.replaceState({}, "", next);
   }
-  state.checkout.addingCard = true;
-  renderCardDesk();
-  toast("Add a card, or pick a saved one.");
 }
 function finishGiftPayment(pay) {
   const product = giftBuyProduct();
@@ -5532,6 +5537,7 @@ async function notifyDispatch(order) {
 function finishPayment(pay) {
   clearTimeout(mpesaTimer);
   clearTimeout(payPollTimer);
+  clearPendingPay();
   if (state.payingGift) {
     finishGiftPayment(pay);
     return;
@@ -5905,10 +5911,19 @@ function bind() {
       return;
     }
     if (target.closest("[data-pay-confirm]")) {
-      if (state.payRef && state.payLive.live) {
+      if (state.checkout.pay === "card") {
+        if (state.payRef) {
+          pollUntilPaid(state.payRef, { method: "card", hint: "Card" });
+          toast("Checking IntaSend…");
+        } else {
+          toast("Card payment must complete on the IntaSend page.");
+        }
+        return;
+      }
+      if (state.payRef && (state.payLive.live || state.payLive.mpesa)) {
         pollUntilPaid(state.payRef, {
           method: state.checkout.pay,
-          hint: state.checkout.pay === "card" ? "Card" : prettyPhone(kenyaPhone($("#mpesa-phone")?.value || state.checkout.phone)),
+          hint: prettyPhone(kenyaPhone($("#mpesa-phone")?.value || state.checkout.phone)),
         });
         toast("Checking the till…");
         return;
@@ -5916,8 +5931,8 @@ function bind() {
       const phone = kenyaPhone($("#mpesa-phone")?.value || state.checkout.phone);
       finishPayment({
         method: state.checkout.pay,
-        ref: `${state.checkout.pay === "card" ? "CD" : "NL"}${Date.now().toString().slice(-8)}`,
-        hint: state.checkout.pay === "card" ? "Card" : prettyPhone(phone),
+        ref: `NL${Date.now().toString().slice(-8)}`,
+        hint: prettyPhone(phone),
       });
       return;
     }
@@ -6453,6 +6468,10 @@ function bind() {
     state.payingGift = true;
     state.checkout.name = ($("#gift-holder")?.value || "").trim();
     state.checkout.phone = prettyPhone(kenyaPhone($("#gift-phone")?.value));
+    if (state.checkout.pay === "card") {
+      beginCardCheckout();
+      return;
+    }
     openPay();
   });
   $("#pay-now")?.addEventListener("click", () => {
@@ -6715,6 +6734,7 @@ if (document.body.dataset.app === "shop") {
   fetchPayConfig().then(() => {
     restoreSession();
     loadDiscounts();
+    resumeCardReturn();
   });
 }
 

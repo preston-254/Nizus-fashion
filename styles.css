@@ -4372,6 +4372,27 @@ body[data-view="desk"] .nav-search { display: none; }
   background: linear-gradient(180deg, #f4fffc, #fff);
 }
 .card-desk { display: grid; gap: 12px; }
+.card-live {
+  display: grid;
+  gap: 8px;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: #fafafa;
+}
+.card-brands {
+  display: flex;
+  gap: 10px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  color: #12315a;
+}
+.card-brands span {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 6px 10px;
+  background: #fff;
+}
 .card-carousel {
   display: flex;
   gap: 12px;

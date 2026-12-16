@@ -868,9 +868,14 @@ function tillBadgePick(id) {
   }
   renderTillCustom();
 }
-function openCardTap() {
+async function openCardTap() {
   if (!desk.basket.length) return toast("Empty");
   const tot = basketTotals();
+  await fetchPayConfig();
+  if (!state.payLive?.card) {
+    toast("Add IntaSend live keys in .env for real card payments.");
+    return;
+  }
   const stage = $("#pay-stage");
   (desk.cardTimers || []).forEach((id) => window.clearTimeout(id));
   desk.cardTimers = [];
@@ -882,38 +887,55 @@ function openCardTap() {
       <button type="button" class="close-x" data-pay-close>×</button>
       <p class="tap-kicker">Card payment</p>
       <strong class="tap-amt">${money(tot.total)}</strong>
-      <div class="tap-art" id="tap-ui">
-        <span class="tap-spark s1"></span>
-        <span class="tap-spark s2"></span>
-        <span class="tap-spark s3"></span>
-        <svg class="tap-phone" viewBox="0 0 200 360" aria-hidden="true">
-          <rect x="22" y="12" width="156" height="336" rx="30" fill="#111"/>
-          <rect x="34" y="32" width="132" height="248" rx="14" fill="#fff"/>
-          <rect x="54" y="92" width="92" height="86" rx="10" fill="none" stroke="#111" stroke-width="3" stroke-dasharray="7 6"/>
-          <path d="M88 128c10-10 24-10 34 0M94 136c6-6 16-6 22 0M103 144c3-3 8-3 11 0" fill="none" stroke="#111" stroke-width="3" stroke-linecap="round"/>
-          <circle cx="100" cy="318" r="12" fill="none" stroke="#fff" stroke-width="4"/>
-        </svg>
-        <div class="tap-card-art" data-card>
-          <svg viewBox="0 0 200 124" aria-hidden="true">
-            <rect x="6" y="6" width="188" height="112" rx="16" fill="#fff" stroke="#111" stroke-width="6"/>
-            <rect x="6" y="78" width="188" height="22" fill="#111"/>
-            <rect x="154" y="28" width="22" height="18" rx="3" fill="#111"/>
-            <rect x="24" y="28" width="46" height="5" rx="2" fill="#111"/>
-            <rect x="24" y="40" width="32" height="5" rx="2" fill="#111"/>
-          </svg>
-        </div>
-        <div class="tap-ok" data-screen>APPROVED</div>
-      </div>
-      <p class="tap-note">Hold the card on the reader</p>
+      <p class="tap-note">Opening IntaSend Visa / Mastercard checkout…</p>
     </div>`;
-  requestAnimationFrame(() => stage.classList.add("is-tapping"));
-  desk.cardTimers.push(window.setTimeout(() => {
-    stage.classList.add("is-tapped");
-  }, 1500));
-  desk.cardTimers.push(window.setTimeout(() => {
-    completeSale("card");
+  try {
+    const ref = `CD${Date.now().toString().slice(-8)}`;
+    const shop = String(state.payLive?.shopUrl || location.origin).replace(/\/$/, "");
+    const data = await payFetch("/api/pay/card", {
+      method: "POST",
+      timeout: 25000,
+      body: {
+        amount: tot.total,
+        email: desk.customer.email || "care@nizusfashion.co.ke",
+        name: desk.customer.name || "Nizu customer",
+        phone: tillPhone(),
+        reference: ref,
+        redirect: `${shop}/?pay=card&ref=${encodeURIComponent(ref)}`,
+      },
+    });
+    if (!data?.ok) {
+      toast(data?.error || "Card checkout failed.");
+      closePayStage();
+      return;
+    }
+    if (data.url) window.open(data.url, "_blank", "noopener");
+    const started = Date.now();
+    const tick = async () => {
+      try {
+        const status = await payFetch(`/api/pay/status?ref=${encodeURIComponent(data.ref)}`);
+        if (status.status === "paid") {
+          completeSale("card");
+          closePayStage();
+          return;
+        }
+        if (status.status === "failed") {
+          toast("Card payment was not completed.");
+          closePayStage();
+          return;
+        }
+      } catch { /* keep waiting */ }
+      if (Date.now() - started > 300000) {
+        toast("Still waiting for IntaSend.");
+        return;
+      }
+      desk.cardTimers.push(window.setTimeout(tick, 2000));
+    };
+    desk.cardTimers.push(window.setTimeout(tick, 1800));
+  } catch {
+    toast("Could not reach the payment server.");
     closePayStage();
-  }, 2600));
+  }
 }
 function renderSales() {
   const host = $("#sales-root");
