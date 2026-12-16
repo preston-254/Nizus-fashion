@@ -14,4 +14,9 @@ __pycache__/
 Thumbs.db
 _crest_test.png
 _tmp_rugby/
+_tmp_footy/
+images/jerseys/footylogos/
+scripts/_probe_*.py
+scripts/_probe_*.html
+scripts/_dl_fka_sample.py
 *.zip
