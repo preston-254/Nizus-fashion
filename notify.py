@@ -23,7 +23,7 @@ SHOP_LINE = "Shop B25, Tashmara Mall, Meru"
 CARE = "+254 711 392 840"
 GH = "https://raw.githubusercontent.com/preston-254/Nizus-fashion/main"
 BANNER = f"{GH}/images/banners/kits/chelsea.png"
-XMAS_BANNER = f"{GH}/images/banners/christmas.png"
+XMAS_BANNER = f"{GH}/images/banners/christmas.jpg"
 ARRIVALS = [
     ("Chelsea 26/27", f"{GH}/images/banners/kits/chelsea.png"),
     ("Arsenal 26/27", f"{GH}/images/banners/kits/arsenal.png"),
@@ -231,18 +231,12 @@ def christmas_on() -> bool:
     return now.month == 12 or (now.month == 1 and now.day <= 6)
 
 
-def _christmas_banner_html(shop: str) -> str:
+def _christmas_banner_html() -> str:
     if not christmas_on():
         return ""
     return f"""
-      <tr><td style="padding:0;background:#14532d">
-        <img src="{_esc(XMAS_BANNER)}" alt="Merry Christmas from Nizu" width="560" style="display:block;width:100%;max-width:560px;height:auto;background:#14532d">
-      </td></tr>
-      <tr><td style="background:#9b1c1c;color:#fff;padding:12px 24px;text-align:center">
-        <p style="margin:0;font-size:11px;letter-spacing:.16em;text-transform:uppercase;color:#fde68a">Merry Christmas</p>
-        <p style="margin:6px 0 0;font-weight:800;font-size:16px">Gift a kit from Nizu's Fashion</p>
-        <p style="margin:6px 0 0;font-size:13px;color:#fecaca">Gift cards from KES 2,000. Transfer with a code to their email.</p>
-        <p style="margin:10px 0 0"><a href="{_esc(shop)}" style="color:#fff;font-weight:700">Shop gifts</a></p>
+      <tr><td style="padding:0;line-height:0;background:#7f1212">
+        <img src="{_esc(XMAS_BANNER)}" alt="Merry Christmas and Happy New Year from Nizu's Fashion" width="560" style="display:block;width:100%;max-width:560px;height:auto">
       </td></tr>
     """
 
@@ -370,13 +364,13 @@ def shop_email_html(
         else ""
     )
     xmas_text = (
-        "\nMerry Christmas from Nizu's Fashion. Gift cards from KES 2,000 — transfer a code to someone you love.\n"
+        "\nMerry Christmas and Happy New Year from Nizu's Fashion.\n"
         if christmas_on()
         else ""
     )
     text = (
-        f"Hi {first},\n{xmas_text}\n{copy['lead']}\n\n"
-        f"{SHOP_LINE}. {CARE}\n{shop}\n{foot}"
+        f"Hi {first},\n\n{copy['lead']}\n\n"
+        f"{SHOP_LINE}. {CARE}\n{shop}\n{foot}{xmas_text}"
     )
     arrivals = (
         f"<p style='margin:18px 0 8px;font-size:13px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#667085'>New arrivals</p>{_arrivals_table()}"
@@ -395,7 +389,6 @@ def shop_email_html(
         <tr><td align="center" style="padding:24px 12px">
           <table role="presentation" width="560" cellpadding="0" cellspacing="0" style="max-width:560px;width:100%;background:#fff;border-radius:16px;overflow:hidden;font-family:Inter,Arial,sans-serif;color:#111">
             <tr><td style="background:#111;color:#fff;padding:18px 24px;font-weight:800;letter-spacing:.08em;text-transform:uppercase">Nizu's Fashion</td></tr>
-            {_christmas_banner_html(shop)}
             {_hero_html(hero_url, copy["title"])}
             <tr><td style="padding:24px">
               <h1 style="margin:0 0 8px;font-size:26px">{_esc(copy['title'])}</h1>
@@ -408,6 +401,7 @@ def shop_email_html(
               <p style="margin:18px 0 0;font-size:13px;color:#667085">{_esc(SHOP_LINE)} · {_esc(CARE)}</p>
               {unsub_html}
             </td></tr>
+            {_christmas_banner_html()}
           </table>
         </td></tr>
       </table>

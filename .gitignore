@@ -6,6 +6,7 @@ data/*.db-shm
 data/public_url.txt
 data/discounts.json
 data/payments.json
+data/gift_qr.key
 __pycache__/
 *.pyc
 *.pyo

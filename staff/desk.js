@@ -29,6 +29,7 @@ const desk = {
   archiveQuery: "",
   scanHit: null,
   scanHits: [],
+  giftScan: null,
   miss: "",
   editingSku: null,
   kitFront: "",
@@ -359,10 +360,26 @@ function addToBasket(sku) {
   }
   desk.scanHit = sku;
   desk.scanHits = [];
+  desk.giftScan = null;
   desk.miss = "";
   saveTill();
   renderPos();
   toast(sku.name);
+}
+async function lookupGiftQr(code) {
+  desk.miss = "";
+  desk.scanHit = null;
+  desk.scanHits = [];
+  try {
+    const data = await payFetch("/api/gift/scan", { method: "POST", body: { payload: code } });
+    desk.giftScan = data || { ok: false, error: "Could not read that gift QR." };
+    renderPos();
+    toast(data?.ok ? data.message : (data?.error || "Gift QR not valid"));
+  } catch {
+    desk.giftScan = { ok: false, error: "Could not reach the shop to check this QR." };
+    renderPos();
+    toast("Could not reach the shop to check this QR.");
+  }
 }
 function lookupBarcode(raw) {
   const code = String(raw || "").trim();
@@ -371,7 +388,12 @@ function lookupBarcode(raw) {
   if (!code) {
     desk.miss = "";
     desk.scanHits = [];
+    desk.giftScan = null;
     renderPos();
+    return;
+  }
+  if (/^NG1\|/.test(code) || /^NIZUG\|/.test(code)) {
+    void lookupGiftQr(code);
     return;
   }
   const sku = findSku(code.replace(/\s/g, ""));
@@ -407,9 +429,19 @@ function renderPos() {
   host.innerHTML = `
     <div class="pos-lane">
       <form id="scan-form" class="scan-bar" autocomplete="off">
-        <input id="scan-input" name="barcode" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Scan barcode">
+        <input id="scan-input" name="barcode" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Scan barcode or gift QR">
         <button type="submit" class="btn">Add</button>
       </form>
+      ${desk.giftScan ? `<div class="pos-hit${desk.giftScan.ok ? "" : " is-bad"}">
+        <div>
+          <h3>${desk.giftScan.ok ? "Gift card" : "Gift QR"}</h3>
+          <p>${escapeXml(desk.giftScan.ok
+            ? `${desk.giftScan.card?.holder || "Owner"} · ${desk.giftScan.card?.ownerEmail || ""}`
+            : (desk.giftScan.error || "Not valid"))}</p>
+          ${desk.giftScan.ok ? `<p>Balance ${money(Number(desk.giftScan.card?.balance) || 0)} · ${escapeXml(desk.giftScan.message || "Valid for this owner.")}</p>` : ""}
+        </div>
+        <strong>${desk.giftScan.ok ? money(Number(desk.giftScan.card?.balance) || 0) : "No"}</strong>
+      </div>` : ""}
       ${sku ? `<div class="pos-hit">
         ${skuPhotoHtml(sku)}
         <div>

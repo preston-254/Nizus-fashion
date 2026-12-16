@@ -537,6 +537,8 @@ const state = {
   giftBuy: "",
   giftWho: "me",
   transferFor: "",
+  flipped: {},
+  giftQr: {},
   payLive: { live: false, mpesa: false, card: false, provider: "sandbox" },
   payApi: "",
   payConfigTried: false,
@@ -1540,7 +1542,7 @@ function kitStillInfo(product, color) {
   return { src: "", fromHex: product.colors?.[0]?.base || "#141414", dedicated: true };
 }
 
-const ASSET_V = "52";
+const ASSET_V = "53";
 function assetUrl(url) {
   if (!url) return url;
   if (url.startsWith("data:") || url.startsWith("blob:") || /^https?:/i.test(url) || url.startsWith("/")) return url;
@@ -2436,7 +2438,7 @@ function christmasOn() {
 
 const KIT_HERO_DARK = new Set(["city", "madrid", "spurs", "nassr", "miami"]);
 const KIT_HERO = [
-  ...(christmasOn() ? [{ id: "gifts", theme: "xmas", go: "gifts", league: "", lines: ["MERRY", "CHRISTMAS"], season: "Gift a kit", cta: "Send a gift card", kit: "images/banners/christmas.png", cutout: true }] : []),
+  ...(christmasOn() ? [{ id: "gifts", theme: "xmas", go: "gifts", banner: true, league: "", lines: ["MERRY", "CHRISTMAS"], season: "Gift a kit", cta: "Send a gift card", kit: "images/banners/christmas.jpg", cutout: false }] : []),
   { id: "kenya", theme: "kenya", league: "international", lines: ["HARAM", "BEE"], season: "Harambee Stars", cta: "Shop Kenya", kit: "images/banners/kits/kenya.png", cutout: true },
   { id: "kenya-rugby", theme: "rugby", league: "rugby", lines: ["KENYA", "RUGBY"], season: "Kenya Rugby Union", cta: "Shop rugby", kit: "images/banners/kits/kenya-rugby.png", cutout: true },
   { id: "chelsea", theme: "chelsea", league: "pl", lines: ["CHEL", "SEA"], season: "2026/27 jerseys", cta: "Shop Chelsea", kit: "images/banners/kits/chelsea.png", cutout: true },
@@ -2466,7 +2468,7 @@ function kitHeroSlide(club, index) {
   const img = eager
     ? `<img src="${src}" data-full="${fallback}" alt="${escapeXml(club.lines.join(" "))} home jersey" fetchpriority="high" decoding="async" onerror="this.onerror=null;this.src=this.dataset.full">`
     : `<img data-src="${src}" data-full="${fallback}" alt="${escapeXml(club.lines.join(" "))} home jersey" decoding="async" onerror="this.onerror=null;this.src=this.dataset.full">`;
-  return `<article class="kit-poster is-${club.theme}${eager ? " is-on" : ""}${club.cutout ? "" : " is-studio"}" data-hero="${index}">
+  return `<article class="kit-poster is-${club.theme}${eager ? " is-on" : ""}${club.cutout ? "" : " is-studio"}${club.banner ? " is-banner" : ""}" data-hero="${index}">
     <div class="kit-poster-art" aria-hidden="true"></div>
     <div class="kit-poster-copy">
       <p class="kit-poster-kicker">${league ? `<img src="${assetUrl(league.logo)}" alt="" decoding="async">` : ""} ${escapeXml(club.season)}</p>
@@ -2687,7 +2689,7 @@ function nizuPlastic(card, opts = {}) {
   const theme = card.theme || giftThemeOf(card.amount || 0);
   const holder = card.holder || "Your name";
   const pan = reveal ? formatPan(card.pan) : maskPan(card.pan || "8800000000000000");
-  return `<article class="nizu-plastic is-${theme}${opts.compact ? " is-compact" : ""}">
+  const front = `<article class="nizu-plastic is-${theme}${opts.compact ? " is-compact" : ""}">
     <div class="plastic-top"><span class="plastic-brand">Nizu</span><span class="plastic-mark">N</span></div>
     <div class="plastic-mid"><span class="plastic-chip" aria-hidden="true"></span><span class="plastic-wave" aria-hidden="true"></span></div>
     <p class="plastic-value">${money(card.amount || 0)}</p>
@@ -2697,6 +2699,44 @@ function nizuPlastic(card, opts = {}) {
       <div><em>Spend</em><strong>Any kit</strong></div>
     </div>
   </article>`;
+  if (!opts.flip || !card.id) return front;
+  const flipped = Boolean(state.flipped[card.id]);
+  const qr = state.giftQr[card.id] || "";
+  return `<button type="button" class="gift-flip${flipped ? " is-back" : ""}" data-flip-card="${escapeXml(card.id)}" aria-label="Tap to show the till QR">
+    <span class="gift-flip-inner">
+      <span class="gift-flip-face gift-flip-front">${front}</span>
+      <span class="gift-flip-face gift-flip-back">
+        <span class="plastic-brand">Nizu till</span>
+        <span class="gift-qr" data-gift-qr="${escapeXml(card.id)}">${qr ? drawGiftQr(qr) : "<span class='fine'>Loading QR…</span>"}</span>
+        <span class="fine">Unique to you. Admin scan only. Expires in 5 minutes.</span>
+      </span>
+    </span>
+  </button>`;
+}
+function drawGiftQr(text) {
+  if (typeof qrcode !== "function") return `<span class="fine">${escapeXml(text)}</span>`;
+  try {
+    const qr = qrcode(0, "M");
+    qr.addData(text);
+    qr.make();
+    return qr.createSvgTag(4, 2);
+  } catch {
+    return `<span class="fine">${escapeXml(text)}</span>`;
+  }
+}
+async function loadGiftQr(id, root) {
+  const host = root?.querySelector("[data-gift-qr]") || document.querySelector(`[data-gift-qr="${CSS.escape(id)}"]`);
+  try {
+    const data = await payFetch("/api/gift/qr", { method: "POST", body: { id } });
+    if (!data?.ok) {
+      if (host) host.innerHTML = `<span class="fine">${escapeXml(data?.error || "Could not make a QR.")}</span>`;
+      return;
+    }
+    state.giftQr[id] = data.payload;
+    if (host) host.innerHTML = drawGiftQr(data.payload);
+  } catch {
+    if (host) host.innerHTML = `<span class="fine">Could not reach the shop for a till QR.</span>`;
+  }
 }
 function issueWalletCard({ amount, holder, email, phone, note, payRef, sendTo, theirName }) {
   const card = {
@@ -2916,7 +2956,7 @@ function renderWallet() {
       if (confirming) meta = `Key in the code from your email to confirm the transfer to ${escapeXml(who)}.`;
       if (sent) meta = `Transfer confirmed. Code sent to ${escapeXml(card.pendingEmail || "their email")}. Waiting for them to key it in.`;
       return `<article class="wallet-card${open ? "" : " wallet-hidden"}${sent ? " is-sent" : ""}" data-wallet="${card.id}">
-        ${nizuPlastic(card, { reveal: open && !sent && !confirming })}
+        ${nizuPlastic(card, { reveal: open && !sent && !confirming, flip: !sent })}
         <div class="wallet-meta">
           <p class="fine">${meta}</p>
           ${sent ? "" : confirming ? `<form class="transfer-form" data-confirm-form="${card.id}">
@@ -6196,6 +6236,16 @@ function bind() {
     if (giftPay) {
       state.checkout.pay = giftPay.dataset.giftPay;
       renderGiftPay();
+      return;
+    }
+    const flip = target.closest("[data-flip-card]");
+    if (flip) {
+      event.preventDefault();
+      const id = flip.dataset.flipCard;
+      const on = !flip.classList.contains("is-back");
+      flip.classList.toggle("is-back", on);
+      state.flipped[id] = on;
+      if (on) void loadGiftQr(id, flip);
       return;
     }
     const unhide = target.closest("[data-unhide-card]");

@@ -46,7 +46,7 @@ from auth_store import (
     verify_google_token,
     verify_password,
 )
-from gifts import cancel_transfer, confirm_transfer, ensure_gift_schema, issue_card, list_cards, redeem_card, transfer_card
+from gifts import cancel_transfer, confirm_transfer, ensure_gift_schema, issue_card, issue_qr, list_cards, redeem_card, scan_qr, transfer_card
 from notify import broadcast, notify_dispatch, notify_paid_order
 from offers import load_discounts, upsert_discount, upsert_many
 
@@ -640,6 +640,20 @@ class ShopHandler(SimpleHTTPRequestHandler):
         result = redeem_card(user, body or {})
         return self._json(result, 200 if result.get("ok") else 400)
 
+    def _gift_qr(self, body: dict) -> None:
+        user = self._require_user()
+        if not user:
+            return
+        result = issue_qr(user, body or {})
+        return self._json(result, 200 if result.get("ok") else 400)
+
+    def _gift_scan(self, body: dict) -> None:
+        admin = self._require_admin()
+        if not admin:
+            return
+        result = scan_qr(admin, body or {})
+        return self._json(result, 200 if result.get("ok") else 400)
+
     def _auth_favorites(self, body: dict) -> None:
         row = user_from_token(self._token())
         if not row:
@@ -811,6 +825,10 @@ class ShopHandler(SimpleHTTPRequestHandler):
             return self._gift_cancel(body)
         if path == "/api/gift/redeem":
             return self._gift_redeem(body)
+        if path == "/api/gift/qr":
+            return self._gift_qr(body)
+        if path == "/api/gift/scan":
+            return self._gift_scan(body)
         if path == "/api/admin/login":
             return self._auth_login(body, admin_only=True)
         if path == "/api/pay/stk":

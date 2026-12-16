@@ -1,8 +1,12 @@
-"""Server-side Nizu gift cards: issue, transfer, redeem."""
+"""Server-side Nizu gift cards: issue, transfer, redeem, owner-locked till QR."""
 from __future__ import annotations
 
+import hashlib
+import hmac
+import os
 import secrets
-import string
+import time
+from pathlib import Path
 
 from auth_store import UniqueError, execute, fetchall, fetchone, iso, send_email, shop_public_url, valid_email
 from notify import EMAIL, shop_email_html
@@ -34,16 +38,33 @@ def ensure_gift_schema() -> None:
           pending_email TEXT NOT NULL DEFAULT '',
           pending_name TEXT NOT NULL DEFAULT '',
           sender_confirmed INTEGER NOT NULL DEFAULT 0,
+          qr_secret TEXT,
           status TEXT NOT NULL DEFAULT 'active',
           created_at TEXT NOT NULL,
           transferred_at TEXT
         )
         """
     )
-    try:
-        execute("ALTER TABLE gift_cards ADD COLUMN sender_confirmed INTEGER NOT NULL DEFAULT 0")
-    except Exception:
-        pass
+    execute(
+        """
+        CREATE TABLE IF NOT EXISTS gift_scans (
+          nonce TEXT PRIMARY KEY,
+          card_id TEXT NOT NULL,
+          owner_user_id INTEGER NOT NULL,
+          exp INTEGER NOT NULL,
+          used INTEGER NOT NULL DEFAULT 0,
+          created_at TEXT NOT NULL
+        )
+        """
+    )
+    for sql in (
+        "ALTER TABLE gift_cards ADD COLUMN sender_confirmed INTEGER NOT NULL DEFAULT 0",
+        "ALTER TABLE gift_cards ADD COLUMN qr_secret TEXT",
+    ):
+        try:
+            execute(sql)
+        except Exception:
+            pass
     for sql in (
         "CREATE UNIQUE INDEX IF NOT EXISTS idx_gift_pay_ref ON gift_cards(pay_ref) WHERE pay_ref IS NOT NULL AND pay_ref != ''",
         "CREATE UNIQUE INDEX IF NOT EXISTS idx_gift_redeem ON gift_cards(redeem_code) WHERE redeem_code IS NOT NULL",
@@ -60,6 +81,16 @@ def _theme(amount: int) -> str:
     if amount >= 5000:
         return "violet"
     return "obsidian"
+
+
+def rotate_qr_secret(card_id: str) -> str:
+    secret = secrets.token_urlsafe(18)
+    execute("UPDATE gift_cards SET qr_secret = ? WHERE id = ?", (secret, card_id))
+    try:
+        execute("UPDATE gift_scans SET used = 1 WHERE card_id = ? AND used = 0", (card_id,))
+    except Exception:
+        pass
+    return secret
 
 
 def mint_code() -> str:
@@ -145,8 +176,8 @@ def _insert(card: dict) -> dict:
         INSERT INTO gift_cards (
           id, pan, pin, amount, balance, holder, owner_user_id, owner_email, buyer_email,
           from_user_id, from_email, phone, note, theme, pay_ref, redeem_code, pending_email,
-          pending_name, status, created_at, transferred_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          pending_name, qr_secret, status, created_at, transferred_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """,
         (
             card["id"],
@@ -167,6 +198,7 @@ def _insert(card: dict) -> dict:
             card.get("redeem_code"),
             card.get("pending_email") or "",
             card.get("pending_name") or "",
+            card.get("qr_secret") or secrets.token_urlsafe(18),
             card.get("status") or "active",
             card.get("created_at") or iso(),
             card.get("transferred_at"),
@@ -330,6 +362,7 @@ def transfer_card(user: dict, body: dict) -> dict:
                 """,
                 (uid, mine_email, to_email, to_name, code, card_id),
             )
+            rotate_qr_secret(card_id)
             break
         except UniqueError:
             code = mint_code()
@@ -392,6 +425,7 @@ def confirm_transfer(user: dict, body: dict) -> dict:
         """,
         (iso(), card_id),
     )
+    rotate_qr_secret(card_id)
     from_name = str(user.get("name") or "Someone")[:80]
     mailed = True
     if not already_pending:
@@ -444,6 +478,7 @@ def cancel_transfer(user: dict, body: dict) -> dict:
         """,
         (uid, mine_email, card_id),
     )
+    rotate_qr_secret(card_id)
     updated = fetchone("SELECT * FROM gift_cards WHERE id = ?", (card_id,))
     return {"ok": True, "card": public_card(updated or row, mine=True), "message": "Transfer cancelled. The card is still yours."}
 
@@ -471,5 +506,100 @@ def redeem_card(user: dict, body: dict) -> dict:
         """,
         (int(user["id"]), email, row["id"]),
     )
+    rotate_qr_secret(row["id"])
     updated = fetchone("SELECT * FROM gift_cards WHERE id = ?", (row["id"],))
     return {"ok": True, "card": public_card(updated or row), "message": "Gift card is on your profile."}
+
+
+def _qr_key() -> bytes:
+    env = os.environ.get("GIFT_QR_SECRET") or ""
+    if env:
+        return env.encode("utf-8")
+    path = Path(__file__).resolve().parent / "data" / "gift_qr.key"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    if path.exists():
+        return path.read_bytes()
+    key = secrets.token_bytes(32)
+    path.write_bytes(key)
+    return key
+
+
+def _sign_qr(card_id: str, owner_id: int, secret: str, nonce: str, exp: int) -> str:
+    msg = f"{card_id}|{owner_id}|{secret}|{nonce}|{exp}".encode("utf-8")
+    return hmac.new(_qr_key(), msg, hashlib.sha256).hexdigest()[:16]
+
+
+def issue_qr(user: dict, body: dict) -> dict:
+    card_id = str(body.get("id") or body.get("cardId") or "").strip()
+    if not card_id:
+        return {"ok": False, "error": "Pick a gift card."}
+    uid = int(user["id"])
+    email = (user.get("email") or "").strip().lower()
+    row = fetchone("SELECT * FROM gift_cards WHERE id = ?", (card_id,))
+    if not row:
+        return {"ok": False, "error": "That gift card is not on this account."}
+    owner = int(row.get("owner_user_id") or 0) == uid or (row.get("owner_email") or "").lower() == email
+    if not owner or str(row.get("status") or "") != "active":
+        return {"ok": False, "error": "Only the owner can show this till QR."}
+    if int(row.get("balance") or 0) < 1:
+        return {"ok": False, "error": "This card has no balance left."}
+    secret = str(row.get("qr_secret") or "") or rotate_qr_secret(card_id)
+    nonce = secrets.token_hex(4)
+    exp = int(time.time()) + 300
+    execute(
+        "INSERT INTO gift_scans (nonce, card_id, owner_user_id, exp, used, created_at) VALUES (?, ?, ?, ?, 0, ?)",
+        (nonce, card_id, uid, exp, iso()),
+    )
+    sig = _sign_qr(card_id, uid, secret, nonce, exp)
+    payload = f"NG1|{card_id}|{uid}|{nonce}|{exp}|{sig}"
+    return {
+        "ok": True,
+        "payload": payload,
+        "exp": exp,
+        "message": "Show this QR at the till. It is unique to you and expires in 5 minutes.",
+    }
+
+
+def scan_qr(admin: dict, body: dict) -> dict:
+    raw = str(body.get("payload") or body.get("code") or body.get("barcode") or "").strip()
+    parts = raw.split("|")
+    if len(parts) != 6 or parts[0] != "NG1":
+        return {"ok": False, "error": "That is not a Nizu gift QR."}
+    _, card_id, owner_s, nonce, exp_s, sig = parts
+    try:
+        owner_id = int(owner_s)
+        exp = int(exp_s)
+    except ValueError:
+        return {"ok": False, "error": "That gift QR is damaged."}
+    if exp < int(time.time()):
+        return {"ok": False, "error": "That QR has expired. Ask the owner to tap the card again."}
+    row = fetchone("SELECT * FROM gift_cards WHERE id = ?", (card_id,))
+    if not row:
+        return {"ok": False, "error": "That gift card is not in the till."}
+    secret = str(row.get("qr_secret") or "")
+    expected = _sign_qr(card_id, owner_id, secret, nonce, exp)
+    if not secret or not hmac.compare_digest(expected, sig):
+        return {"ok": False, "error": "That QR is not valid. It may have been copied or the card moved."}
+    scan = fetchone("SELECT * FROM gift_scans WHERE nonce = ?", (nonce,))
+    if not scan or int(scan.get("used") or 0) == 1:
+        return {"ok": False, "error": "That QR was already used. Ask the owner to tap the card again."}
+    current_owner = int(row.get("owner_user_id") or 0)
+    if current_owner != owner_id:
+        return {"ok": False, "error": "This QR is not for the person who owns the card now."}
+    if str(row.get("status") or "") != "active":
+        return {"ok": False, "error": "This gift card is not active."}
+    execute("UPDATE gift_scans SET used = 1 WHERE nonce = ?", (nonce,))
+    return {
+        "ok": True,
+        "card": {
+            "id": row["id"],
+            "holder": row.get("holder") or "",
+            "ownerEmail": row.get("owner_email") or "",
+            "amount": int(row.get("amount") or 0),
+            "balance": int(row.get("balance") or 0),
+            "status": row.get("status") or "",
+        },
+        "ownerId": owner_id,
+        "scannedBy": admin.get("email") or "",
+        "message": f"Valid Nizu card for {row.get('holder') or row.get('owner_email') or 'the owner'}. Balance KES {int(row.get('balance') or 0):,}.",
+    }

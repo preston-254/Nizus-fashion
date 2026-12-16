@@ -601,6 +601,7 @@ img { max-width: 100%; display: block; }
   padding: 10px 0 14px;
   border-bottom: 1px solid var(--line);
 }
+.pos-hit.is-bad { border-color: #b91c1c; }
 .pos-hit h3 { margin: 0 0 4px; font-size: 16px; }
 .pos-hit p { margin: 0; font-size: 13px; color: var(--muted); }
 .pos-hit strong { font-size: 18px; }

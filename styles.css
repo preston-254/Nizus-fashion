@@ -155,6 +155,38 @@ h1, h2, h3, p { margin: 0; }
 }
 .kit-poster.is-xmas .kit-poster-name { color: #fde68a; }
 .kit-poster.is-xmas .kit-poster-kicker { color: #fecaca; }
+.kit-poster.is-banner {
+  min-height: 280px;
+  grid-template-columns: 1fr;
+}
+.kit-poster.is-banner .kit-poster-art { display: none; }
+.kit-poster.is-banner .kit-poster-kit {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  z-index: 0;
+}
+.kit-poster.is-banner .kit-poster-kit img {
+  width: 100%;
+  height: 100%;
+  max-height: none;
+  object-fit: cover;
+  object-position: center;
+  transform: none;
+  filter: none;
+  animation: none;
+}
+.kit-poster.is-banner .kit-poster-copy {
+  position: relative;
+  z-index: 1;
+  align-self: end;
+  background: linear-gradient(transparent, rgba(80, 8, 8, 0.55));
+  padding: 24px 8px 8px;
+}
+.kit-poster.is-banner .kit-poster-name { display: none; }
+.kit-poster.is-banner .kit-poster-kicker { color: #fff; }
 
 .nav {
   height: 56px;
@@ -1157,6 +1189,59 @@ body.menu-open::after {
   background: transparent;
   text-align: left;
 }
+.gift-flip {
+  display: block;
+  width: 100%;
+  border: 0;
+  padding: 0;
+  background: none;
+  cursor: pointer;
+  perspective: 1200px;
+  text-align: left;
+}
+.gift-flip-inner {
+  position: relative;
+  display: block;
+  aspect-ratio: 1.68 / 1;
+  transform-style: preserve-3d;
+  transition: transform 0.7s cubic-bezier(.2, .8, .2, 1);
+}
+.gift-flip.is-back .gift-flip-inner { transform: rotateY(180deg); }
+.gift-flip-face {
+  position: absolute;
+  inset: 0;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+.gift-flip-front .nizu-plastic { height: 100%; }
+.gift-flip-back {
+  transform: rotateY(180deg);
+  display: grid;
+  place-items: center;
+  align-content: center;
+  gap: 8px;
+  padding: 14px;
+  border-radius: 18px;
+  background:
+    radial-gradient(circle at 86% 110%, rgba(255,255,255,.12), transparent 46%),
+    linear-gradient(160deg, #2a2a2a, #0a0a0a 58%, #000);
+  color: #fff;
+  box-shadow: 0 22px 48px rgba(16, 24, 40, 0.22);
+}
+.gift-flip-back .plastic-brand { font-size: 16px; }
+.gift-qr {
+  display: grid;
+  place-items: center;
+  width: min(180px, 62%);
+}
+.gift-qr svg {
+  width: 100%;
+  height: auto;
+  background: #fff;
+  padding: 8px;
+  border-radius: 10px;
+}
+.gift-flip-back .fine { margin: 0; color: rgba(255,255,255,.78); text-align: center; font-size: 11px; }
 .nizu-plastic {
   position: relative;
   aspect-ratio: 1.68 / 1;
