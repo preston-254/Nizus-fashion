@@ -223,7 +223,7 @@ const FILTER_TITLES = {
   all: { title: "Shop", note: "Jerseys, gym wear, balls and shoes from Tashmara Mall." },
   kits: { title: "Jerseys", note: "Club, nation and keeper shirts. Season sits on the price line." },
   rugby: { title: "Rugby", note: "Kenya Rugby Union shirts. Home, away and white kits at this season price." },
-  brand: { title: "Brand tees", note: "Plain tees you can print with a name or slogan. 10+ KES 700, 25+ KES 600 each." },
+  brand: { title: "Brand tees", note: "Real crew tees and polo shirts you can print. 10+ KES 700, 25+ KES 600 each." },
   tshirt: { title: "Club kits", note: "Home, away and third shirts for clubs across the leagues." },
   jersey: { title: "Basketball", note: "NBA jerseys. Last season shirts are KES 500." },
   gk: { title: "Keepers", note: "Goalkeeper shirts. This season KES 1,400, older seasons KES 500." },
@@ -311,8 +311,8 @@ const PRODUCTS = [
     color("home", "Les Bleus", "#2133e0", "#f4f4f4", "solid", "crew", "10"),
     color("away", "Away White", "#f4f4f4", "#2133e0", "panels", "crew", "10"),
   ], "football", { kind: "tshirt", season: "26/27" }),
-  kit("kenya", "Kenya Harambee Stars", "T-shirt", "nation", "AFCON", "KEN", "images/jerseys/international/kenya/home.jpg", [
-    color("home", "Home Green", "#006B3F", "#ffffff", "solid", "v", "12", "images/jerseys/international/kenya/home.jpg"),
+  kit("kenya", "Kenya Harambee Stars", "T-shirt", "nation", "AFCON", "KEN", "images/jerseys/international/kenya/home.png", [
+    color("home", "Home Green", "#006B3F", "#ffffff", "solid", "v", "12", "images/jerseys/international/kenya/home.png"),
     color("away", "Away White", "#f4f4f4", "#006B3F", "solid", "v", "12", "images/jerseys/international/kenya/away.png"),
     color("third", "Third Orange", "#e85d04", "#111111", "solid", "v", "12", "images/jerseys/international/kenya/third.png"),
   ], "football", { kind: "tshirt", season: "26/27" }),
@@ -321,13 +321,21 @@ const PRODUCTS = [
     color("away", "Away Orange", "#e85d04", "#111111", "solid", "v", "7", "images/jerseys/kenya-rugby/away.png"),
     color("third", "Away White", "#f4f4f4", "#141414", "solid", "crew", "7", "images/jerseys/kenya-rugby/third.png"),
   ], "rugby", { kind: "tshirt", season: "26/27" }),
-  kit("nizu-tee", "Nizu", "brand tee", "brand", "Brand", "N", "images/shop/brand-white.svg", [
-    color("home", "White", "#f4f4f4", "#111111", "solid", "crew", "", "images/shop/brand-white.svg"),
-    color("away", "Black", "#141414", "#ffffff", "solid", "crew", "", "images/shop/brand-black.svg"),
-    color("third", "Kenya Green", "#006B3F", "#ffffff", "solid", "crew", "", "images/shop/brand-green.svg"),
-    color("red", "Harambee Red", "#bb0000", "#ffffff", "solid", "crew", "", "images/shop/brand-red.svg"),
-    color("navy", "Navy", "#0b1d4a", "#ffffff", "solid", "crew", "", "images/shop/brand-navy.svg"),
-    color("orange", "Orange", "#e85d04", "#ffffff", "solid", "crew", "", "images/shop/brand-orange.svg"),
+  kit("nizu-tee", "Nizu", "crew tee", "brand", "Brand", "N", "images/shop/brand-tee-black.png", [
+    color("home", "Black", "#141414", "#ffffff", "solid", "crew", ""),
+    color("away", "White", "#f4f4f4", "#111111", "solid", "crew", ""),
+    color("third", "Kenya Green", "#006B3F", "#ffffff", "solid", "crew", ""),
+    color("red", "Harambee Red", "#bb0000", "#ffffff", "solid", "crew", ""),
+    color("navy", "Navy", "#0b1d4a", "#ffffff", "solid", "crew", ""),
+    color("orange", "Orange", "#e85d04", "#ffffff", "solid", "crew", ""),
+  ], "brand", { kind: "brand", season: "open", price: BRAND_PRICE, plain: true }),
+  kit("nizu-polo", "Nizu", "polo", "brand", "Brand", "N", "images/shop/brand-polo-black.png", [
+    color("home", "Black", "#141414", "#ffffff", "solid", "polo", ""),
+    color("away", "White", "#f4f4f4", "#111111", "solid", "polo", ""),
+    color("third", "Kenya Green", "#006B3F", "#ffffff", "solid", "polo", ""),
+    color("red", "Harambee Red", "#bb0000", "#ffffff", "solid", "polo", ""),
+    color("navy", "Navy", "#0b1d4a", "#ffffff", "solid", "polo", ""),
+    color("orange", "Orange", "#e85d04", "#ffffff", "solid", "polo", ""),
   ], "brand", { kind: "brand", season: "open", price: BRAND_PRICE, plain: true }),
   kit("utd-gk", "Manchester United", "GK kit", "league", "GK", "MU", "images/jerseys/utd-gk.png", [
     color("home", "Keeper Orange", "#ff6a00", "#141414", "solid", "crew", "1"),
@@ -924,9 +932,10 @@ addSeasonCatalog();
 function attachLivePhotos() {
   const map = {
     chelsea: "images/jerseys/premier-league/chelsea/2026-27-home-front.png",
-    kenya: "images/jerseys/international/kenya/home.jpg",
+    kenya: "images/jerseys/international/kenya/home.png",
     "kenya-rugby": "images/jerseys/kenya-rugby/home.png",
-    "nizu-tee": "images/shop/brand-white.svg",
+    "nizu-tee": "images/shop/brand-tee-black.png",
+    "nizu-polo": "images/shop/brand-polo-black.png",
     "man-utd": "images/jerseys/premier-league/manchester-united/2026-27-home-front.png",
     liverpool: "images/banners/kits/liverpool.png",
     arsenal: "images/banners/kits/arsenal.png",
@@ -1363,7 +1372,7 @@ const SHOP_PHOTOS = {
     note: "Back photo supplied for the Manchester United 26/27 third shirt.",
   },
   "kenya|26/27|home|front": {
-    src: "images/jerseys/international/kenya/home.jpg",
+    src: "images/jerseys/international/kenya/home.png",
     source: "shop",
     note: "Harambee Stars home green with Federation crest.",
   },
@@ -1493,6 +1502,9 @@ function applyVerifiedPolicy() {
 function kitStillInfo(product, color) {
   const season = activeSeason(product);
   const slot = color?.id || "home";
+  if (isBrand(product) && product.image) {
+    return { src: product.image, fromHex: "#141414", dedicated: false };
+  }
   if (product?.verifiedOnly || VERIFIED_CLUBS.has(clubKey(product))) {
     const record = photoRecord(product, season, slot, "front");
     return { src: record?.src || "", fromHex: color?.base, dedicated: true, record };
@@ -1508,7 +1520,7 @@ function kitStillInfo(product, color) {
   return { src: "", fromHex: product.colors?.[0]?.base || "#141414", dedicated: true };
 }
 
-const ASSET_V = "46";
+const ASSET_V = "47";
 function assetUrl(url) {
   if (!url) return url;
   if (url.startsWith("data:") || url.startsWith("blob:") || /^https?:/i.test(url) || url.startsWith("/")) return url;
@@ -1897,9 +1909,9 @@ function sponsorOverlay(product, color) {
 function actualJersey(product, hex, extras = {}) {
   const color = extras.color || colorway(product, extras.colorId || state.design.colorId);
   const still = kitStillInfo(product, color);
-  const skipTint = still.dedicated || hexEq(hex, color?.base);
+  const skipTint = still.dedicated || hexEq(hex, still.fromHex || color?.base);
   const shirt = still.src && !isInventedFile(still.src)
-    ? tintedShot(product, hex, { src: still.src, fromHex: still.fromHex, skipTint: true })
+    ? tintedShot(product, hex, { src: still.src, fromHex: still.fromHex, skipTint })
     : noPhotoBox("live-svg");
   const mayOverlay = Boolean(still.src) && !product?.verifiedOnly;
   return `<div class="live-photo actual-jersey">
@@ -2203,12 +2215,12 @@ function productCard(product, extras = {}) {
   const brand = isBrand(product);
   const still = kitStillInfo(product, selected);
   const customize = !gift && canPrint(product)
-    ? `<button type="button" class="btn line" data-customize="${product.id}">${brand ? "Brand this tee" : "Customize"}</button>`
+    ? `<button type="button" class="btn line" data-customize="${product.id}">${brand ? (product.cut === "polo" ? "Brand this polo" : "Brand this tee") : "Customize"}</button>`
     : "";
   const action = `<button type="button" class="btn dark" data-add="${product.id}">${gift ? "Buy gift card" : brand ? "Add bulk / bag" : "Add to bag"}</button>`;
   return `<article class="card" data-id="${product.id}">
     <div class="card-visual" data-open="${product.id}">
-      ${product.verifiedOnly ? shotFor(product, cardSeason(product), selected.id) : productShot(product, "", "", still.src || product.image)}
+      ${product.verifiedOnly ? shotFor(product, cardSeason(product), selected.id) : productShot(product, "", still.dedicated ? "" : photoFilter(still.fromHex, selected.base), still.src || product.image)}
       ${gift || product.verifiedOnly ? "" : sponsorOverlay(product, selected)}
       ${product.dealPercent ? `<span class="pill deal">${product.dealPercent}% off</span>` : product.tag && product.tag !== product.season && product.tag !== "Last season" ? `<span class="pill">${product.tag}</span>` : ""}
       ${canFollow(product) ? favButton(clubKey(product), product.team) : ""}
@@ -2398,8 +2410,8 @@ function renderPlBanner() {
 
 const KIT_HERO_DARK = new Set(["city", "madrid", "spurs", "nassr", "miami"]);
 const KIT_HERO = [
-  { id: "kenya", theme: "kenya", league: "international", lines: ["HARAM", "BEE"], season: "Harambee Stars", cta: "Shop Kenya", kit: "images/jerseys/international/kenya/home.jpg", cutout: true },
-  { id: "kenya-rugby", theme: "rugby", league: "rugby", lines: ["KENYA", "RUGBY"], season: "Kenya Rugby Union", cta: "Shop rugby", kit: "images/jerseys/kenya-rugby/home.png", cutout: true },
+  { id: "kenya", theme: "kenya", league: "international", lines: ["HARAM", "BEE"], season: "Harambee Stars", cta: "Shop Kenya", kit: "images/banners/kits/kenya.png", cutout: true },
+  { id: "kenya-rugby", theme: "rugby", league: "rugby", lines: ["KENYA", "RUGBY"], season: "Kenya Rugby Union", cta: "Shop rugby", kit: "images/banners/kits/kenya-rugby.png", cutout: true },
   { id: "chelsea", theme: "chelsea", league: "pl", lines: ["CHEL", "SEA"], season: "2026/27 jerseys", cta: "Shop Chelsea", kit: "images/banners/kits/chelsea.png", cutout: true },
   { id: "inter-miami", theme: "miami", league: "mls", lines: ["INTER", "MIAMI"], season: "2026/27 jerseys", cta: "Shop Inter Miami", kit: "images/banners/kits/inter-miami.jpg", cutout: true },
   { id: "man-utd", theme: "united", league: "pl", lines: ["MAN", "UNITED"], season: "2026/27 jerseys", cta: "Shop United", kit: "images/banners/kits/united.png", cutout: true },
@@ -2902,7 +2914,7 @@ function renderHome() {
 const DEPT_CARDS = [
   { id: "kits", title: "Jerseys", note: "Club kits this season and last", image: "images/jerseys/premier-league/chelsea/2026-27-home-front.png" },
   { id: "rugby", title: "Rugby", note: "Kenya Rugby Union shirts", image: "images/jerseys/kenya-rugby/home.png" },
-  { id: "brand", title: "Brand tees", note: "Print a name. Order in bulk", image: "images/shop/brand-white.svg" },
+  { id: "brand", title: "Brand tees", note: "Crew and polo. Print a name. Order in bulk", image: "images/shop/brand-tee-black.png" },
   { id: "gym", title: "Gym wear", note: "Sets, hoodies, bags", image: "images/shop/gym-set.jpg" },
   { id: "ball", title: "Balls", note: "Match, kids, indoor", image: "images/shop/ball-afcon.jpg" },
   { id: "shoes", title: "Shoes", note: "Boots, turf, trainers", image: "images/shop/shoe-fg.jpg" },
@@ -3189,7 +3201,7 @@ function renderCustomizer() {
         <span class="kit-thumb">
           ${productShot(product, "kit-thumb-img", filter, still.src)}
         </span>
-        <span class="kit-pick-copy"><strong>${c.label}</strong><em>${brand ? "Plain tee" : template.season}</em></span>
+        <span class="kit-pick-copy"><strong>${c.label}</strong><em>${brand ? (product.cut === "polo" ? "Polo" : "Crew tee") : template.season}</em></span>
       </button>`;
     }).join("");
   }

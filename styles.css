@@ -652,7 +652,9 @@ body.menu-open::after {
   transition: filter 0.25s ease;
 }
 .card-visual img[src*="/shop/"] {
-  object-fit: cover;
+  object-fit: contain;
+  padding: 8px;
+  background: transparent;
 }
 .pill {
   position: absolute;
