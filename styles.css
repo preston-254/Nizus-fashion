@@ -125,6 +125,14 @@ h1, h2, h3, p { margin: 0; }
   background: #fafafa;
 }
 .gift-redeem .fine { grid-column: 1 / -1; margin: 0; }
+.wallet-code {
+  margin: 0 0 18px;
+  padding: 18px 16px 16px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: #fff;
+}
+.wallet-code .field { margin: 0; }
 .wallet-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
 .transfer-form {
   display: grid;

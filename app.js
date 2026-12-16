@@ -2749,17 +2749,47 @@ async function confirmGiftTransfer(form) {
     toast("Sign in to confirm this transfer.");
     return;
   }
-  const id = form.dataset.confirmForm;
+  const id = form.dataset.confirmForm || "";
   const code = (new FormData(form).get("code") || "").toString().trim();
   try {
     const data = await payFetch("/api/gift/confirm", { method: "POST", body: { id, code } });
     if (!data?.ok) return toast(data?.error || "That code did not match.");
     if (data.card) mergeWallet([data.card]);
+    form.reset?.();
     renderWallet();
     toast(data.message || "Transfer confirmed.");
   } catch {
     toast("Could not reach the shop to confirm the transfer.");
   }
+}
+
+async function submitWalletCode(form) {
+  if (!state.account) {
+    toast("Sign in to use a gift code.");
+    setView("account", "sign-in");
+    return;
+  }
+  const code = (new FormData(form).get("code") || "").toString().trim();
+  const outgoing = state.wallet.find((row) => row.confirming || row.sent);
+  if (outgoing) {
+    try {
+      const data = await payFetch("/api/gift/confirm", { method: "POST", body: { id: outgoing.id, code } });
+      if (data?.ok) {
+        if (data.card) mergeWallet([data.card]);
+        form.reset?.();
+        renderWallet();
+        toast(data.message || "Transfer confirmed.");
+        return;
+      }
+      if (data?.error && /match|emailed you/i.test(data.error || "")) {
+        return toast(data.error);
+      }
+    } catch {
+      /* try redeem below */
+    }
+  }
+  if ($("#gift-redeem-code")) $("#gift-redeem-code").value = code;
+  await redeemGiftCode();
 }
 
 async function cancelGiftTransfer(id) {
@@ -2849,7 +2879,7 @@ function visibleWallet() {
   const email = (state.account.email || "").toLowerCase();
   const phone = kenyaPhone(state.account.phone || "");
   return state.wallet.filter((card) => {
-    if (card.sent) return true;
+    if (card.sent || card.confirming) return true;
     if (!card.email && !card.phone) return true;
     if (email && (card.email || "").toLowerCase() === email) return true;
     if (phone && kenyaPhone(card.phone) === phone) return true;
@@ -2868,22 +2898,29 @@ function renderWallet() {
     host.innerHTML = "";
     return;
   }
-  host.innerHTML = `<div class="wallet-head"><div><p class="kicker">Nizu cards</p><h2>Your gift cards</h2></div><p class="fine">Transfer a card — we email you a code to confirm, then they get the same code to key in under Gifts.</p></div>
+  host.innerHTML = `<div class="wallet-head"><div><p class="kicker">Nizu cards</p><h2>Your gift cards</h2></div><p class="fine">Enter the code from your email here to confirm a transfer, or to add a card someone sent you.</p></div>
+    <form class="gift-redeem wallet-code" data-wallet-code-form>
+      <label class="field">Enter gift code
+        <input name="code" maxlength="24" required autocomplete="off" spellcheck="false" placeholder="NIZU-XXXX-XXXX">
+      </label>
+      <button type="submit" class="btn dark">Confirm code</button>
+      <p class="fine">If you sent a card, this confirms the transfer. If you received one, it adds it to your profile.</p>
+    </form>
     <div class="wallet-list">${cards.map((card) => {
       const open = Boolean(state.revealed[card.id]);
-      const sent = Boolean(card.sent);
       const confirming = Boolean(card.confirming);
+      const sent = Boolean(card.sent) && !confirming;
       const formOpen = state.transferFor === card.id;
       const who = card.pendingName || card.pendingEmail || "them";
       let meta = `Issued ${new Date(card.at).toLocaleDateString("en-KE", { day: "numeric", month: "short", year: "numeric" })}`;
-      if (confirming) meta = `We emailed you a code. Key it in to confirm the transfer to ${escapeXml(who)}.`;
+      if (confirming) meta = `Key in the code from your email to confirm the transfer to ${escapeXml(who)}.`;
       if (sent) meta = `Transfer confirmed. Code sent to ${escapeXml(card.pendingEmail || "their email")}. Waiting for them to key it in.`;
       return `<article class="wallet-card${open ? "" : " wallet-hidden"}${sent ? " is-sent" : ""}" data-wallet="${card.id}">
         ${nizuPlastic(card, { reveal: open && !sent && !confirming })}
         <div class="wallet-meta">
           <p class="fine">${meta}</p>
           ${sent ? "" : confirming ? `<form class="transfer-form" data-confirm-form="${card.id}">
-            <label class="field">Confirm code <input name="code" maxlength="24" required autocomplete="off" spellcheck="false" placeholder="NIZU-XXXX-XXXX"></label>
+            <label class="field">Enter the code from your email <input name="code" maxlength="24" required autocomplete="off" spellcheck="false" placeholder="NIZU-XXXX-XXXX"></label>
             <div class="wallet-actions">
               <button type="submit" class="btn dark">Confirm transfer</button>
               <button type="button" class="btn line" data-cancel-transfer="${card.id}">Cancel</button>
@@ -6705,6 +6742,12 @@ function bind() {
     void redeemGiftCode();
   });
   document.addEventListener("submit", (event) => {
+    const walletCode = event.target.closest("[data-wallet-code-form]");
+    if (walletCode) {
+      event.preventDefault();
+      void submitWalletCode(walletCode);
+      return;
+    }
     const confirmForm = event.target.closest("[data-confirm-form]");
     if (confirmForm) {
       event.preventDefault();
