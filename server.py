@@ -46,6 +46,7 @@ from auth_store import (
     verify_google_token,
     verify_password,
 )
+from gifts import ensure_gift_schema, issue_card, list_cards, redeem_card, transfer_card
 from notify import broadcast, notify_dispatch, notify_paid_order
 from offers import load_discounts, upsert_discount, upsert_many
 
@@ -584,6 +585,47 @@ class ShopHandler(SimpleHTTPRequestHandler):
             return self._json({"ok": False, "error": "Sign in required."}, 401)
         return self._json({"ok": True, "user": public_user(row)})
 
+    def _require_user(self):
+        row = user_from_token(self._token())
+        if not row:
+            self._json({"ok": False, "error": "Sign in required."}, 401)
+            return None
+        return row
+
+    def _gift_paid(self, ref: str) -> bool:
+        if not ref:
+            return False
+        row = PAYMENTS.get(ref) or {}
+        return str(row.get("status") or "") == "paid"
+
+    def _gift_list(self) -> None:
+        user = self._require_user()
+        if not user:
+            return
+        return self._json({"ok": True, "cards": list_cards(user)})
+
+    def _gift_issue(self, body: dict) -> None:
+        user = self._require_user()
+        if not user:
+            return
+        ref = str(body.get("payRef") or body.get("pay_ref") or "").strip()
+        result = issue_card(user, body or {}, paid=self._gift_paid(ref) or str(ref).startswith("local-"))
+        return self._json(result, 200 if result.get("ok") else 400)
+
+    def _gift_transfer(self, body: dict) -> None:
+        user = self._require_user()
+        if not user:
+            return
+        result = transfer_card(user, body or {})
+        return self._json(result, 200 if result.get("ok") else 400)
+
+    def _gift_redeem(self, body: dict) -> None:
+        user = self._require_user()
+        if not user:
+            return
+        result = redeem_card(user, body or {})
+        return self._json(result, 200 if result.get("ok") else 400)
+
     def _auth_favorites(self, body: dict) -> None:
         row = user_from_token(self._token())
         if not row:
@@ -703,6 +745,8 @@ class ShopHandler(SimpleHTTPRequestHandler):
             return self._admin_users()
         if path == "/api/discounts":
             return self._json({"ok": True, "discounts": load_discounts()})
+        if path == "/api/gift/list":
+            return self._gift_list()
         if path == "/unsubscribe":
             return self._unsubscribe_page()
         if path.startswith("/api/"):
@@ -743,6 +787,12 @@ class ShopHandler(SimpleHTTPRequestHandler):
             return self._notify_dispatch(body)
         if path == "/api/admin/broadcast":
             return self._admin_broadcast(body)
+        if path == "/api/gift/issue":
+            return self._gift_issue(body)
+        if path == "/api/gift/transfer":
+            return self._gift_transfer(body)
+        if path == "/api/gift/redeem":
+            return self._gift_redeem(body)
         if path == "/api/admin/login":
             return self._auth_login(body, admin_only=True)
         if path == "/api/pay/stk":
@@ -796,6 +846,7 @@ class PayOnlyHandler(ShopHandler):
 
 def main() -> None:
     init_db()
+    ensure_gift_schema()
     load_payments()
     shop_port = int(env("SHOP_PORT") or "5500")
     pay_port = int(env("PAY_PORT") or "8787")

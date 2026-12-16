@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import time
+from datetime import datetime
 
 from auth_store import (
     execute,
@@ -22,6 +23,7 @@ SHOP_LINE = "Shop B25, Tashmara Mall, Meru"
 CARE = "+254 711 392 840"
 GH = "https://raw.githubusercontent.com/preston-254/Nizus-fashion/main"
 BANNER = f"{GH}/images/banners/kits/chelsea.png"
+XMAS_BANNER = f"{GH}/images/banners/christmas.png"
 ARRIVALS = [
     ("Chelsea 26/27", f"{GH}/images/banners/kits/chelsea.png"),
     ("Arsenal 26/27", f"{GH}/images/banners/kits/arsenal.png"),
@@ -90,6 +92,11 @@ EMAIL = {
         "subject": "A favourite club is on sale at Nizu's Fashion",
         "title": "Your club is on sale",
         "lead": "A deal on a kit you saved, at Shop B25, Tashmara Mall, Meru.",
+    },
+    "gift-code": {
+        "subject": "Someone sent you a Nizu gift card",
+        "title": "A gift card for you",
+        "lead": "Key the code in under Gifts after you sign in.",
     },
 }
 
@@ -214,6 +221,27 @@ def _arrivals_table() -> str:
     return f'<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>{cells}</tr></table>'
 
 
+def christmas_on() -> bool:
+    now = datetime.now()
+    return now.month == 12 or (now.month == 1 and now.day <= 6)
+
+
+def _christmas_banner_html(shop: str) -> str:
+    if not christmas_on():
+        return ""
+    return f"""
+      <tr><td style="padding:0;background:#14532d">
+        <img src="{_esc(XMAS_BANNER)}" alt="Merry Christmas from Nizu" width="560" style="display:block;width:100%;max-width:560px;height:auto;background:#14532d">
+      </td></tr>
+      <tr><td style="background:#9b1c1c;color:#fff;padding:12px 24px;text-align:center">
+        <p style="margin:0;font-size:11px;letter-spacing:.16em;text-transform:uppercase;color:#fde68a">Merry Christmas</p>
+        <p style="margin:6px 0 0;font-weight:800;font-size:16px">Gift a kit from Nizu's Fashion</p>
+        <p style="margin:6px 0 0;font-size:13px;color:#fecaca">Gift cards from KES 2,000. Transfer with a code to their email.</p>
+        <p style="margin:10px 0 0"><a href="{_esc(shop)}" style="color:#fff;font-weight:700">Shop gifts</a></p>
+      </td></tr>
+    """
+
+
 def _hero_html(url: str, alt: str) -> str:
     src = _email_img(url)
     if not src:
@@ -336,8 +364,13 @@ def shop_email_html(
         if unsub_url
         else ""
     )
+    xmas_text = (
+        "\nMerry Christmas from Nizu's Fashion. Gift cards from KES 2,000 — transfer a code to someone you love.\n"
+        if christmas_on()
+        else ""
+    )
     text = (
-        f"Hi {first},\n\n{copy['lead']}\n\n"
+        f"Hi {first},\n{xmas_text}\n{copy['lead']}\n\n"
         f"{SHOP_LINE}. {CARE}\n{shop}\n{foot}"
     )
     arrivals = (
@@ -357,6 +390,7 @@ def shop_email_html(
         <tr><td align="center" style="padding:24px 12px">
           <table role="presentation" width="560" cellpadding="0" cellspacing="0" style="max-width:560px;width:100%;background:#fff;border-radius:16px;overflow:hidden;font-family:Inter,Arial,sans-serif;color:#111">
             <tr><td style="background:#111;color:#fff;padding:18px 24px;font-weight:800;letter-spacing:.08em;text-transform:uppercase">Nizu's Fashion</td></tr>
+            {_christmas_banner_html(shop)}
             {_hero_html(hero_url, copy["title"])}
             <tr><td style="padding:24px">
               <h1 style="margin:0 0 8px;font-size:26px">{_esc(copy['title'])}</h1>

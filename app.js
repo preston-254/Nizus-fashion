@@ -536,6 +536,7 @@ const state = {
   wallet: loadJson("nizu-wallet", []),
   giftBuy: "",
   giftWho: "me",
+  transferFor: "",
   payLive: { live: false, mpesa: false, card: false, provider: "sandbox" },
   payApi: "",
   payConfigTried: false,
@@ -629,6 +630,7 @@ function applyUser(user) {
   const extra = state.account.favorites.filter((id) => CLUB_LEAGUE[id]);
   state.favs = [...new Set([...extra, ...(state.favs || [])])];
   saveFavs(false);
+  void syncWallet();
   return state.account;
 }
 const saveOrders = () => {
@@ -1538,7 +1540,7 @@ function kitStillInfo(product, color) {
   return { src: "", fromHex: product.colors?.[0]?.base || "#141414", dedicated: true };
 }
 
-const ASSET_V = "51";
+const ASSET_V = "52";
 function assetUrl(url) {
   if (!url) return url;
   if (url.startsWith("data:") || url.startsWith("blob:") || /^https?:/i.test(url) || url.startsWith("/")) return url;
@@ -2426,8 +2428,15 @@ function renderPlBanner() {
   track.innerHTML = row + row;
 }
 
+function christmasOn() {
+  const now = new Date();
+  const month = now.getMonth();
+  return month === 11 || (month === 0 && now.getDate() <= 6);
+}
+
 const KIT_HERO_DARK = new Set(["city", "madrid", "spurs", "nassr", "miami"]);
 const KIT_HERO = [
+  ...(christmasOn() ? [{ id: "gifts", theme: "xmas", go: "gifts", league: "", lines: ["MERRY", "CHRISTMAS"], season: "Gift a kit", cta: "Send a gift card", kit: "images/banners/christmas.png", cutout: true }] : []),
   { id: "kenya", theme: "kenya", league: "international", lines: ["HARAM", "BEE"], season: "Harambee Stars", cta: "Shop Kenya", kit: "images/banners/kits/kenya.png", cutout: true },
   { id: "kenya-rugby", theme: "rugby", league: "rugby", lines: ["KENYA", "RUGBY"], season: "Kenya Rugby Union", cta: "Shop rugby", kit: "images/banners/kits/kenya-rugby.png", cutout: true },
   { id: "chelsea", theme: "chelsea", league: "pl", lines: ["CHEL", "SEA"], season: "2026/27 jerseys", cta: "Shop Chelsea", kit: "images/banners/kits/chelsea.png", cutout: true },
@@ -2453,6 +2462,7 @@ function kitHeroSlide(club, index) {
   const src = heroKitUrl(club.kit);
   const fallback = assetUrl(club.kit);
   const eager = index === 0;
+  const action = club.go ? `data-go="${club.go}"` : `data-open="${club.id}" data-colorway="home"`;
   const img = eager
     ? `<img src="${src}" data-full="${fallback}" alt="${escapeXml(club.lines.join(" "))} home jersey" fetchpriority="high" decoding="async" onerror="this.onerror=null;this.src=this.dataset.full">`
     : `<img data-src="${src}" data-full="${fallback}" alt="${escapeXml(club.lines.join(" "))} home jersey" decoding="async" onerror="this.onerror=null;this.src=this.dataset.full">`;
@@ -2461,9 +2471,9 @@ function kitHeroSlide(club, index) {
     <div class="kit-poster-copy">
       <p class="kit-poster-kicker">${league ? `<img src="${assetUrl(league.logo)}" alt="" decoding="async">` : ""} ${escapeXml(club.season)}</p>
       <h2 class="kit-poster-name">${club.lines.map((line) => `<span>${escapeXml(line)}</span>`).join("")}</h2>
-      <button type="button" class="btn ${KIT_HERO_DARK.has(club.theme) ? "dark" : "light"}" data-open="${club.id}" data-colorway="home">${escapeXml(club.cta)}</button>
+      <button type="button" class="btn ${KIT_HERO_DARK.has(club.theme) ? "dark" : "light"}" ${action}>${escapeXml(club.cta)}</button>
     </div>
-    <button type="button" class="kit-poster-kit" data-open="${club.id}" data-colorway="home" aria-label="${escapeXml(club.cta)}">
+    <button type="button" class="kit-poster-kit" ${action} aria-label="${escapeXml(club.cta)}">
       ${img}
     </button>
   </article>`;
@@ -2688,7 +2698,7 @@ function nizuPlastic(card, opts = {}) {
     </div>
   </article>`;
 }
-function issueWalletCard({ amount, holder, email, phone, note, payRef }) {
+function issueWalletCard({ amount, holder, email, phone, note, payRef, sendTo, theirName }) {
   const card = {
     id: `GC-${Date.now().toString(36).toUpperCase()}${Math.floor(Math.random() * 90 + 10)}`,
     pan: mintPan(),
@@ -2705,13 +2715,110 @@ function issueWalletCard({ amount, holder, email, phone, note, payRef }) {
   };
   state.wallet.unshift(card);
   saveWallet();
+  void persistGift(card, { sendTo, theirName });
   return card;
+}
+
+async function sendGiftTransfer(form) {
+  if (!state.account) {
+    toast("Sign in to transfer a gift card.");
+    return;
+  }
+  const id = form.dataset.transferForm;
+  const card = state.wallet.find((row) => row.id === id);
+  const email = (new FormData(form).get("email") || "").toString().trim().toLowerCase();
+  const name = (new FormData(form).get("name") || "").toString().trim();
+  if (!card) return toast("That card is not on this profile.");
+  try {
+    const data = await payFetch("/api/gift/transfer", {
+      method: "POST",
+      body: { id, email, name, card },
+    });
+    if (!data?.ok) return toast(data?.error || "Could not send the code.");
+    if (data.card) mergeWallet([data.card]);
+    state.transferFor = "";
+    renderWallet();
+    toast(data.message || `Code sent to ${email}`);
+  } catch {
+    toast("Could not reach the shop to send the code.");
+  }
+}
+
+async function redeemGiftCode() {
+  if (!state.account) {
+    toast("Sign in to add a gift card.");
+    setView("account", "sign-in");
+    return;
+  }
+  const code = ($("#gift-redeem-code")?.value || "").trim();
+  const note = $("#gift-redeem-note");
+  try {
+    const data = await payFetch("/api/gift/redeem", { method: "POST", body: { code } });
+    if (!data?.ok) {
+      if (note) note.textContent = data?.error || "That code did not work.";
+      return toast(data?.error || "That code did not work.");
+    }
+    if (data.card) mergeWallet([data.card]);
+    if ($("#gift-redeem-code")) $("#gift-redeem-code").value = "";
+    if (note) note.textContent = "Gift card is on your profile.";
+    renderWallet();
+    toast(data.message || "Gift card is on your profile.");
+    setView("account");
+  } catch {
+    toast("Could not reach the shop to add the card.");
+  }
+}
+
+async function persistGift(card, extra = {}) {
+  if (!state.account) return;
+  try {
+    const data = await payFetch("/api/gift/issue", {
+      method: "POST",
+      body: {
+        id: card.id,
+        pan: card.pan,
+        pin: card.pin,
+        amount: card.amount,
+        balance: card.balance,
+        holder: card.holder,
+        phone: card.phone,
+        note: card.note,
+        theme: card.theme,
+        payRef: card.payRef,
+        at: card.at,
+        sendTo: extra.sendTo || "",
+        theirName: extra.theirName || "",
+      },
+    });
+    if (data?.ok && data.card) mergeWallet([data.card]);
+    if (data?.ok && extra.sendTo) toast(data.message || `Code sent to ${extra.sendTo}`);
+  } catch { /* keep the local card if the pay API is briefly down */ }
+}
+
+async function syncWallet() {
+  if (!state.account) return;
+  try {
+    const data = await payFetch("/api/gift/list");
+    if (data?.ok && Array.isArray(data.cards)) mergeWallet(data.cards);
+  } catch { /* keep local cards */ }
+  renderWallet();
+}
+
+function mergeWallet(cards) {
+  const byId = new Map(state.wallet.map((card) => [card.id, card]));
+  cards.forEach((card) => {
+    const prev = byId.get(card.id) || {};
+    byId.set(card.id, { ...prev, ...card });
+  });
+  state.wallet = [...byId.values()].sort((a, b) => String(b.at || "").localeCompare(String(a.at || "")));
+  saveWallet();
 }
 function visibleWallet() {
   if (!state.account) return [];
   const email = (state.account.email || "").toLowerCase();
   const phone = kenyaPhone(state.account.phone || "");
   return state.wallet.filter((card) => {
+    if (card.sent) return true;
     if (!card.email && !card.phone) return true;
     if (email && (card.email || "").toLowerCase() === email) return true;
     if (phone && kenyaPhone(card.phone) === phone) return true;
@@ -2730,20 +2837,30 @@ function renderWallet() {
     host.innerHTML = "";
     return;
   }
-  host.innerHTML = `<div class="wallet-head"><div><p class="kicker">Nizu cards</p><h2>Your gift cards</h2></div><p class="fine">Details stay hidden until you press Unhide.</p></div>
+  host.innerHTML = `<div class="wallet-head"><div><p class="kicker">Nizu cards</p><h2>Your gift cards</h2></div><p class="fine">Transfer a card and we email the other person a code to key in under Gifts.</p></div>
     <div class="wallet-list">${cards.map((card) => {
       const open = Boolean(state.revealed[card.id]);
-      return `<article class="wallet-card${open ? "" : " wallet-hidden"}" data-wallet="${card.id}">
-        ${nizuPlastic(card, { reveal: open })}
+      const sent = Boolean(card.sent);
+      const formOpen = state.transferFor === card.id;
+      return `<article class="wallet-card${open ? "" : " wallet-hidden"}${sent ? " is-sent" : ""}" data-wallet="${card.id}">
+        ${nizuPlastic(card, { reveal: open && !sent })}
         <div class="wallet-meta">
-          <p class="fine">Issued ${new Date(card.at).toLocaleDateString("en-KE", { day: "numeric", month: "short", year: "numeric" })}</p>
-          <dl>
+          <p class="fine">${sent ? `Code sent to ${escapeXml(card.pendingEmail || "their email")}. Waiting for them to key it in.` : `Issued ${new Date(card.at).toLocaleDateString("en-KE", { day: "numeric", month: "short", year: "numeric" })}`}</p>
+          ${sent ? "" : `<dl>
             <dt>Number</dt><dd class="wallet-secret">${open ? formatPan(card.pan) : maskPan(card.pan)}</dd>
             <dt>PIN</dt><dd class="wallet-secret">${open ? card.pin : "••••"}</dd>
             <dt>Balance</dt><dd>${money(card.balance)}</dd>
             ${card.note ? `<dt>Note</dt><dd>${escapeXml(card.note)}</dd>` : ""}
           </dl>
-          <button type="button" class="btn ${open ? "line" : "dark"}" data-unhide-card="${card.id}">${open ? "Hide details" : "Unhide"}</button>
+          <div class="wallet-actions">
+            <button type="button" class="btn ${open ? "line" : "dark"}" data-unhide-card="${card.id}">${open ? "Hide details" : "Unhide"}</button>
+            <button type="button" class="btn line" data-transfer-card="${card.id}">${formOpen ? "Cancel transfer" : "Transfer"}</button>
+          </div>
+          ${formOpen ? `<form class="transfer-form" data-transfer-form="${card.id}">
+            <label class="field">Their name <input name="name" maxlength="28" required placeholder="Who it’s for"></label>
+            <label class="field">Their email <input name="email" type="email" required placeholder="We’ll email them a code"></label>
+            <button type="submit" class="btn dark">Email the code</button>
+          </form>` : ""}`}
         </div>
       </article>`;
     }).join("")}</div>`;
@@ -2755,7 +2872,15 @@ function renderGifts() {
   if (!grid) return;
   const signedIn = Boolean(state.account);
   if (gate) gate.hidden = signedIn;
-  if (perks) perks.hidden = !signedIn;
+  if (perks) perks.hidden = false;
+  const redeem = $("#gift-redeem-form");
+  if (redeem) redeem.hidden = false;
+  const note = $("#gift-redeem-note");
+  if (note) {
+    note.textContent = signedIn
+      ? "Key in the code from the email we sent them."
+      : "Sign in, then key in the code from the email.";
+  }
   if (!signedIn) {
     grid.innerHTML = "";
     return;
@@ -2796,6 +2921,12 @@ function giftPayReady() {
   const phone = kenyaPhone($("#gift-phone")?.value || "");
   if (!holder) return "Add the name that should be printed on the card.";
   if (!phone) return "Add a Kenyan phone for M-Pesa and the profile.";
+  if (state.giftWho === "them") {
+    const theirName = ($("#gift-their-name")?.value || "").trim();
+    const theirEmail = ($("#gift-their-email")?.value || "").trim().toLowerCase();
+    if (!theirName) return "Add the name of the person you’re gifting.";
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(theirEmail)) return "Add their email so we can send the redeem code.";
+  }
   return "";
 }
 function openGiftPay(id) {
@@ -2912,7 +3043,16 @@ function renderRetro() {
   if (count) count.textContent = `${items.length} retro item${items.length === 1 ? "" : "s"}`;
 }
 
+function paintChristmas() {
+  const strip = $("#xmas-strip");
+  if (!strip) return;
+  const on = christmasOn();
+  strip.hidden = !on;
+  strip.classList.toggle("is-on", on);
+}
+
 function renderHome() {
+  paintChristmas();
   renderPlBanner();
   renderKitHero();
   const homeLeagues = $("#home-leagues");
@@ -5482,7 +5622,9 @@ function finishGiftPayment(pay) {
   const email = ($("#gift-email")?.value || "").trim() || state.account?.email || "";
   const phone = prettyPhone(kenyaPhone($("#gift-phone")?.value) || state.checkout.phone);
   const note = state.giftWho === "them" ? ($("#gift-msg")?.value || "").trim() : "";
-  const card = issueWalletCard({ amount: product.price, holder, email, phone, note, payRef: pay.ref });
+  const sendTo = state.giftWho === "them" ? ($("#gift-their-email")?.value || "").trim().toLowerCase() : "";
+  const theirName = state.giftWho === "them" ? ($("#gift-their-name")?.value || "").trim() : "";
+  const card = issueWalletCard({ amount: product.price, holder, email, phone, note, payRef: pay.ref, sendTo, theirName });
   const order = {
     id: nextOrderId(),
     at: new Date().toISOString(),
@@ -5508,7 +5650,7 @@ function finishGiftPayment(pay) {
   state.orders.unshift(order);
   saveOrders();
   closePay();
-  toast(`${money(product.price)} gift card is on your profile`);
+  toast(sendTo ? `Code sent to ${sendTo}` : `${money(product.price)} gift card is on your profile`);
   void notifyPaidOrder(order);
   setView("account");
 }
@@ -5981,6 +6123,13 @@ function bind() {
     if (unhide) {
       const id = unhide.dataset.unhideCard;
       state.revealed[id] = !state.revealed[id];
+      renderWallet();
+      return;
+    }
+    const transferBtn = target.closest("[data-transfer-card]");
+    if (transferBtn) {
+      const id = transferBtn.dataset.transferCard;
+      state.transferFor = state.transferFor === id ? "" : id;
       renderWallet();
       return;
     }
@@ -6503,6 +6652,16 @@ function bind() {
       return;
     }
     openPay();
+  });
+  $("#gift-redeem-form")?.addEventListener("submit", (event) => {
+    event.preventDefault();
+    void redeemGiftCode();
+  });
+  document.addEventListener("submit", (event) => {
+    const form = event.target.closest("[data-transfer-form]");
+    if (!form) return;
+    event.preventDefault();
+    void sendGiftTransfer(form);
   });
   $("#pay-now")?.addEventListener("click", () => {
     if (state.checkout.pay === "card") beginCardCheckout();
